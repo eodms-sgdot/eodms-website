@@ -2,6 +2,9 @@ import type { FilterValue, STACQueryable } from "../types";
 
 export const NAPL_THUMBNAIL_FILTER_FIELD = "thumbnail_available";
 
+export const buildNaplOpenDataFilter = (openData: boolean): string =>
+  `open_data = ${openData ? "TRUE" : "FALSE"}`;
+
 const getQueryableType = (queryable: STACQueryable): string | undefined =>
   Array.isArray(queryable.type)
     ? queryable.type.find(typeName => typeName !== "null")

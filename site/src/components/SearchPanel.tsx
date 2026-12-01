@@ -28,8 +28,10 @@ export interface SearchPanelProps {
   fixedCollectionId?: string;
   /** Show the NAPL collection mode selector above Search */
   showNaplCollectionToggle?: boolean;
-  /** Change the collection targeted by a fixed-collection experience */
-  onFixedCollectionChange?: (collectionId: string) => void;
+  /** Whether the NAPL experience is searching open-data products */
+  naplOpenData: boolean;
+  /** Change whether the NAPL experience searches open-data products */
+  onNaplOpenDataChange: (openData: boolean) => void;
   /** Array of collections currently selected by the user */
   selectedCollections: STACCollection[];
   /** State setter for updating the selected collections */
@@ -126,7 +128,7 @@ const getCollectionTimelineSegments = (collection: STACCollection, scale: Collec
  * @returns {JSX.Element} The rendered Search Panel drawer content.
  */
 export default function SearchPanel({ 
-  stacEndpoint, fixedCollectionId, showNaplCollectionToggle, onFixedCollectionChange, selectedCollections, setSelectedCollections, onCollectionsLoaded,
+  stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, setSelectedCollections, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
   supportsSorting, sortby, setSortby, executeSearch, getSearchUrl
 }: SearchPanelProps) {
@@ -197,9 +199,7 @@ export default function SearchPanel({
       try {
         const collectionAuthToken = authToken ? await getValidAuthToken() : null;
         if (fixedCollectionId) {
-          const collection = fixedCollectionId === 'OpenNAPL'
-            ? { id: fixedCollectionId, description: '', links: [] }
-            : await getCollection(stacEndpoint, fixedCollectionId, collectionAuthToken);
+          const collection = await getCollection(stacEndpoint, fixedCollectionId, collectionAuthToken);
           if (cancelled) return;
           const collectionsArray = [collection];
           setCollections(keepIfSame(collectionsArray));
@@ -483,17 +483,17 @@ export default function SearchPanel({
           exclusive
           fullWidth
           size="small"
-          value={fixedCollectionId}
-          onChange={(_, collectionId: string | null) => {
-            if (collectionId) onFixedCollectionChange?.(collectionId);
+          value={naplOpenData}
+          onChange={(_, openData: boolean | null) => {
+            if (openData !== null) onNaplOpenDataChange(openData);
           }}
           aria-label={t('naplCollectionMode')}
           sx={{ mx: 2, mt: 1.5, width: 'auto' }}
         >
-          <ToggleButton value="OpenNAPL" aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ flex: 1, whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+          <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ flex: 1, whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
             {t('naplOpenCollectionShort')}
           </ToggleButton>
-          <ToggleButton value="NAPL" aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ flex: 1, whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+          <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ flex: 1, whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
             {t('naplPaidCollectionShort')}
           </ToggleButton>
         </ToggleButtonGroup>

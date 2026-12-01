@@ -69,6 +69,8 @@ interface StacMapProps {
   hoveredItem?: string | null;
   /** Callback fired when the pointer enters or leaves a footprint */
   onHoverItem?: (id: string | null) => void;
+  /** Fit the initial map view to Canada */
+  focusCanada?: boolean;
   /** Dictionary mapping STAC Item IDs to the URL of their active thumbnail image */
   activeThumbnails?: Record<string, string>;
   /** Used to clear the current AOI */
@@ -158,9 +160,16 @@ function ClearAoiController({ trigger, drawnItemsRef }: { trigger?: number, draw
   return null;
 }
 
-function fitMapBounds(map: L.Map, bounds: L.LatLngBounds) {
+function fitMapBounds(map: L.Map, bounds: L.LatLngBounds, zoomOffset = 0) {
   if (map.options.crs !== ARCTIC_CRS) {
-    map.fitBounds(bounds, { padding: [50, 50], animate: true });
+    if (zoomOffset === 0) {
+      map.fitBounds(bounds, { padding: [50, 50], animate: true });
+      return;
+    }
+
+    const fitZoom = map.getBoundsZoom(bounds, false, L.point(50, 50));
+    const zoom = Math.min(map.getMaxZoom(), fitZoom + zoomOffset);
+    map.setView(bounds.getCenter(), zoom, { animate: true });
     return;
   }
 
@@ -187,7 +196,7 @@ function fitMapBounds(map: L.Map, bounds: L.LatLngBounds) {
   if (!projectedBounds.isValid() || !Number.isFinite(size.x) || !Number.isFinite(size.y) || size.x <= 0 || size.y <= 0) return;
   const available = map.getSize().subtract([100, 100]);
   const scale = Math.min(Math.max(1, available.x) / size.x, Math.max(1, available.y) / size.y);
-  const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), ARCTIC_CRS.zoom(scale * ARCTIC_CRS.scale(0))));
+  const zoom = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), ARCTIC_CRS.zoom(scale * ARCTIC_CRS.scale(0)) + zoomOffset));
   const center = bounds.getCenter();
   center.lat = Math.max(-89.999999, Math.min(89.999999, center.lat));
   map.setView(center, zoom, { animate: false });
@@ -221,10 +230,11 @@ interface MapViewRequest {
   coordinateBounds: StacMapProps['zoomBounds'];
 }
 
-function MapZoomController({ basemap, bounds, coordinateBounds, previousRequestRef }: {
+function MapZoomController({ basemap, bounds, coordinateBounds, focusCanada, previousRequestRef }: {
   basemap: BaseMap | undefined;
   bounds: StacMapProps['zoomBounds'];
   coordinateBounds: StacMapProps['zoomBounds'];
+  focusCanada: boolean;
   previousRequestRef: React.RefObject<MapViewRequest | null>;
 }) {
   const map = useMap();
@@ -235,6 +245,11 @@ function MapZoomController({ basemap, bounds, coordinateBounds, previousRequestR
     map.invalidateSize({ animate: false });
 
     if (basemapChanged && basemap) {
+      if (focusCanada && !previous?.basemap) {
+        fitMapBounds(map, L.latLngBounds([[41, -141], [84, -52]]), 1);
+        return;
+      }
+
       const [minX, minY, maxX, maxY] = basemap.extent;
       const crs = map.options.crs!;
       const extent = L.bounds(
@@ -257,7 +272,7 @@ function MapZoomController({ basemap, bounds, coordinateBounds, previousRequestR
     if (requestedBounds) {
       fitMapBounds(map, L.latLngBounds([[requestedBounds[1], requestedBounds[0]], [requestedBounds[3], requestedBounds[2]]]));
     }
-  }, [basemap, bounds, coordinateBounds, map, previousRequestRef]);
+  }, [basemap, bounds, coordinateBounds, focusCanada, map, previousRequestRef]);
   return null;
 }
 
@@ -827,7 +842,7 @@ export default function StacMap(props: StacMapProps) {
   return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} />;
 }
 
-function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, activeThumbnails = {}, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef }: StacMapProps & {
+function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, activeThumbnails = {}, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef }: StacMapProps & {
   previousViewRequestRef: React.RefObject<MapViewRequest | null>;
 }) {
   const theme = useTheme();
@@ -922,7 +937,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       <SearchControl onLocationSelected={onLocationSelected} searchLabel={t('locationPlaceholder')} drawnItemsRef={drawnItemsRef} selectedProvider={locationSearchProvider}/>
       <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox}/>
       <ClearAoiController trigger={clearAoiTrigger} drawnItemsRef={drawnItemsRef} />
-      <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} previousRequestRef={previousViewRequestRef} />
+      <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} focusCanada={focusCanada} previousRequestRef={previousViewRequestRef} />
       <FootprintDensityController items={searchResults} onDensityChange={handleDensityChange} />
       <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
 

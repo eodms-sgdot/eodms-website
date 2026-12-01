@@ -133,7 +133,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
   });
   const [baseMapId, setBaseMapId] = useState<BaseMapId>(() => {
     const savedBaseMapId = localStorage.getItem(fields.baseMap) as BaseMapId;
-    return getBaseMap(savedBaseMapId)?.name ?? 'osm';
+    return getBaseMap(savedBaseMapId)?.name ?? 'cbmt';
   });
   const [baseMapLayer, setBaseMapLayer] = useState<BaseMap|undefined>(() => getBaseMap(baseMapId));
   const [filters, setFilters] = useState<Record<string, FilterValue[]>>({});

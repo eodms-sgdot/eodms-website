@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildGeometryValidityFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, NAPL_THUMBNAIL_FILTER_FIELD } from '../src/utils/QueryableFilterUtils.ts';
+import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, NAPL_THUMBNAIL_FILTER_FIELD } from '../src/utils/QueryableFilterUtils.ts';
 import { hasUsableItemGeometry } from '../src/utils/STACItemUtils.ts';
 
 test('uses current queryables and supports array enums without adding geometry constraints', () => {
@@ -49,6 +49,11 @@ test('adds the fixed geometry-validity constraint only when advertised', () => {
     assert.equal(buildGeometryValidityFilter([{ geometry_valid: { type: 'boolean' } }]), 'geometry_valid = TRUE');
     assert.equal(buildGeometryValidityFilter([{ geometry_valid: { type: ['boolean', 'null'] } }]), 'geometry_valid = TRUE');
     assert.equal(buildGeometryValidityFilter([{ other: { type: 'boolean' } }]), '');
+});
+
+test('builds the NAPL open-data filter for either collection mode', () => {
+    assert.equal(buildNaplOpenDataFilter(true), 'open_data = TRUE');
+    assert.equal(buildNaplOpenDataFilter(false), 'open_data = FALSE');
 });
 
 test('omits geometry_valid if any searched collection does not advertise it', () => {

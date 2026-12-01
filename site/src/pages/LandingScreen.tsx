@@ -26,7 +26,7 @@ import { createDateRange } from '../utils/DateUtils';
 import { isProcessingItem } from '../utils/ProcessingCollection';
 import { customDateRange, DateSearchError } from '../utils/PartialDates';
 import { buildFilter } from '../utils/FilterBuilder';
-import { buildGeometryValidityFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable } from '../utils/QueryableFilterUtils';
+import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable } from '../utils/QueryableFilterUtils';
 import LoadingMask from '../components/masker/LoadingMask';
 import { StacSearchService } from '../services/StacSearchService';
 import type { StacSearchParams, StacSearchResult } from '../services/StacSearchService';
@@ -107,7 +107,8 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [submissionToastOpen, setSubmissionToastOpen] = useState(false);
   const { jobs: processingJobs, jobsLoaded: processingJobsLoaded, error: processingJobsError, refreshJobs, refreshJob, registerJob, retryJob, retryableJobIDs, jobDetailsByID, clearProcessingHistory } = useProcessingJobs(experience.id === 'eodms' ? username : null, getValidAuthToken);
   const [numberMatched, setNumberMatched] = useState<number | null>(null);
-  const [fixedCollectionId, setFixedCollectionId] = useState(experience.fixedCollectionId);
+  const fixedCollectionId = experience.fixedCollectionId;
+  const [naplOpenData, setNaplOpenData] = useState(false);
   const [selectedCollections, setSelectedCollections] = useState<STACCollection[]>(() =>
     fixedCollectionId
       ? [{ id: fixedCollectionId, description: '', links: [] }]
@@ -123,10 +124,6 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const replaceBboxAoi = (value: string | null) => {
     setAoiGeometry(null);
     setBbox(value);
-  };
-  const handleFixedCollectionChange = (collectionId: string) => {
-    setFixedCollectionId(collectionId);
-    setSelectedCollections([{ id: collectionId, description: '', links: [] }]);
   };
   const handleAoiImported = (geometry: AoiGeometry, bounds: [number, number, number, number]) => {
     setAoiGeometry(geometry);
@@ -305,6 +302,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const searchCriteriaKey = JSON.stringify({
     stacEndpoint,
     collections: fixedCollectionId ? [fixedCollectionId] : selectedCollections.map(collection => collection.id),
+    naplOpenData: experience.id === 'napl' ? naplOpenData : undefined,
     searchLimit,
     sortby,
     searchTemporal,
@@ -611,6 +609,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       const naplThumbnailFilter = collectionIDs.length === 1 && collectionIDs[0] === 'NAPL'
         ? buildNaplThumbnailAvailableFilter(filters.NAPL ?? [], queryablesByCollection[0])
         : '';
+      const naplOpenDataFilter = experience.id === 'napl' && collectionIDs.length === 1 && collectionIDs[0] === 'NAPL'
+        ? buildNaplOpenDataFilter(naplOpenData)
+        : '';
       
       // Use unified spatial filter approach: convert bbox to geometry filter for consistency
       let spatialFilter = '';
@@ -631,7 +632,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
         spatialFilter = buildAoiSpatialFilter(bboxGeometry);
       }
       
-      const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplThumbnailFilter, spatialFilter].filter(Boolean).join(' AND ');
+      const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplThumbnailFilter, naplOpenDataFilter, spatialFilter].filter(Boolean).join(' AND ');
       if (filtersText) params.filter = filtersText;
       return { params, geometryValidityCollectionIds };
   };
@@ -1059,7 +1060,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           <Drawer variant="persistent" anchor="left" open={leftOpen} sx={{ width: leftOpen ? calcDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, 4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <SearchPanel 
               stacEndpoint={stacEndpoint} fixedCollectionId={fixedCollectionId}
-              showNaplCollectionToggle={experience.id === 'napl'} onFixedCollectionChange={handleFixedCollectionChange}
+              showNaplCollectionToggle={experience.id === 'napl'} naplOpenData={naplOpenData} onNaplOpenDataChange={setNaplOpenData}
               selectedCollections={selectedCollections} setSelectedCollections={setSelectedCollections}
               onCollectionsLoaded={setAllCollections}
               searchLimit={searchLimit} setSearchLimit={setSearchLimit} searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
@@ -1106,7 +1107,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           }}>
             <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={(locationBbox) => { replaceBboxAoi(locationBbox.join(',')); }} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
               searchResults={searchResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
-              hoveredItem={hoveredItem} onHoverItem={setHoveredItem}
+              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'}
               activeThumbnails={activeThumbnails} setBbox={replaceBboxAoi}
             />
             {isMobile && !leftOpen && !rightOpen && (
