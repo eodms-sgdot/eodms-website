@@ -749,6 +749,11 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     setOpenBlind(current => current === blind ? null : blind);
   };
 
+  const closeBlind = () => {
+    console.log('closeBlind called, setting openBlind to null');
+    setOpenBlind(null);
+  };
+
   // On phones, the device back button closes whatever panel or blind is covering the map.
   const overlayOpen = isMobile && (leftOpen || rightOpen || isAuthOpen || openBlind !== null);
   useEffect(() => {
@@ -932,7 +937,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
             <PreferencesPanel 
               open={isPreferencesOpen} 
-              onClose={() => setOpenBlind(null)}
+              onClose={closeBlind}
             />
 
             <Tooltip title={t('toggleResults')}>
@@ -1034,11 +1039,11 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             })()}
           </Blind>
           {experience.id === 'eodms' && <OrderPanel
-            key={username ?? 'guest'}
+            key={`orders-${username ?? 'guest'}`}
             open={isOrdersOpen}
-            onClose={() => setOpenBlind(null)}
+            onClose={closeBlind}
           />}
-          {experience.id === 'eodms' && <ProcessingPanel key={username ?? 'guest'} open={isProcessingOpen && !!username} onClose={() => setOpenBlind(null)} onSubmitted={(submission, job, processId, itemId, inputs, collection, orderKey) => {
+          {experience.id === 'eodms' && <ProcessingPanel key={`processing-${username ?? 'guest'}`} open={isProcessingOpen && !!username} onClose={closeBlind} onSubmitted={(submission, job, processId, itemId, inputs, collection, orderKey) => {
             setProcessingReceipt(username ? { username, submission, job, processId, itemId } : null);
             setSubmissionToastOpen(true);
             registerJob(job, { processID: processId, inputs, collection, itemId, orderKey });

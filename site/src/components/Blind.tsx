@@ -1,5 +1,6 @@
 import { useContext, type ReactNode } from 'react';
-import { Box, ButtonBase, Drawer } from '@mui/material';
+import { Box, ButtonBase, Drawer, IconButton } from '@mui/material';
+import CloseIcon from '@mui/icons-material/Close';
 import { AppContext } from '../AppContext';
 import { BlindContainerContext } from './BlindContainerContext';
 
@@ -20,17 +21,23 @@ export default function Blind({ open, onClose, align = 'left', width = 640, disa
   const container = useContext(BlindContainerContext);
   const { t } = useContext(AppContext)!;
 
+  const handleClose = () => {
+    console.log('Blind handleClose called, calling onClose', onClose);
+    onClose();
+  };
+
   return (
     <Drawer
       anchor="top"
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       container={container}
       disableAutoFocus={disableEnforceFocus}
       disableEnforceFocus={disableEnforceFocus}
       transitionDuration={{ enter: 380, exit: 240 }}
       sx={{ position: 'absolute', '& .MuiBackdrop-root': { position: 'absolute' } }}
       slotProps={{
+        backdrop: { onClick: handleClose, sx: { cursor: 'pointer' } },
         transition: { easing: { enter: 'cubic-bezier(0.2, 0.8, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 1, 1)' } },
         paper: {
           sx: {
@@ -53,13 +60,26 @@ export default function Blind({ open, onClose, align = 'left', width = 640, disa
       <Box sx={{ position: 'relative', flex: 1, minHeight: 0, overflowY: 'auto', pt: 1 }}>
         {children}
       </Box>
-      <ButtonBase
-        aria-label={t('close')}
-        onClick={onClose}
-        sx={{ py: 1, '&:hover > span': { width: 64, bgcolor: 'primary.main' } }}
-      >
-        <Box component="span" sx={{ display: 'block', width: 40, height: 5, borderRadius: 3, bgcolor: 'divider', transition: 'width 150ms ease, background-color 150ms ease' }} />
-      </ButtonBase>
+      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+        <Box />
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <ButtonBase
+            aria-label={t('close')}
+            onClick={handleClose}
+            sx={{ py: 0.5, px: 1, '&:hover > span': { width: 64, bgcolor: 'primary.main' } }}
+          >
+            <Box component="span" sx={{ display: 'block', width: 40, height: 5, borderRadius: 3, bgcolor: 'divider', transition: 'width 150ms ease, background-color 150ms ease' }} />
+          </ButtonBase>
+          <IconButton
+            aria-label={t('close')}
+            size="small"
+            onClick={handleClose}
+            sx={{ p: 0.5 }}
+          >
+            <CloseIcon fontSize="small" />
+          </IconButton>
+        </Box>
+      </Box>
     </Drawer>
   );
 }
