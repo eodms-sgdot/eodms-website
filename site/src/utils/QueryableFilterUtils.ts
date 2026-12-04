@@ -42,8 +42,11 @@ export const buildNaplThumbnailAvailableFilter = (
 
 export const buildGeometryValidityFilter = (
   queryablesByCollection: Array<Record<string, STACQueryable>>,
+  skipGeometryValidityConstraint = false,
 ): string => {
-  return queryablesByCollection.length > 0 && queryablesByCollection.every(hasGeometryValidityQueryable)
+  return !skipGeometryValidityConstraint
+    && queryablesByCollection.length > 0
+    && queryablesByCollection.every(hasGeometryValidityQueryable)
     ? "geometry_valid = TRUE"
     : "";
 };

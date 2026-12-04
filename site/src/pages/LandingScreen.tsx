@@ -43,7 +43,7 @@ import FeedbackControl from '../components/FeedbackControl';
 import { useIsMobile, getInitials } from '../utils/RenderingUtils';
 import { getItemsExtent } from '../utils/GeometryUtils';
 import { getCollection, getQueryables } from '../services/StacService';
-import { hasUsableItemGeometry } from '../utils/STACItemUtils';
+import { getSearchResultItems, hasUsableItemGeometry } from '../utils/STACItemUtils';
 import axios from 'axios';
 import type { ExplorerExperience } from '../experiences';
 import { SkyBar, TitleCharm } from '../components/OrbitCharm';
@@ -102,6 +102,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [resultsWidth, setResultsWidth] = useState(MIN_RESULTS_WIDTH);
   const [isResizingResults, setIsResizingResults] = useState(false);
   const [searchResults, setSearchResults] = useState<STACItem[]>([]);
+  const [mapResults, setMapResults] = useState<STACItem[]>([]);
   const [loadedResults, setLoadedResults] = useState<STACItem[]>([]);
   const [processingReceipt, setProcessingReceipt] = useState<{ username: string; submission: ProcessingSubmission; job: ProcessingJob | null; processId: string; itemId: string } | null>(null);
   const [submissionToastOpen, setSubmissionToastOpen] = useState(false);
@@ -289,6 +290,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
   const clearSearchResults = () => {
     setSearchResults([]);
+    setMapResults([]);
     setLoadedResults([]);
     setSelectedFootprints(new Set());
     setActiveThumbnails({});
@@ -358,18 +360,18 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   };
 
   const handleSearchResult = (result: StacSearchResult, zoomToResults = true) => {
-    const usableItems = result.items.filter(item =>
-      hasUsableItemGeometry(item, geometryValidityCollections.current.has(item.collection)),
-    );
-    setSearchResults(usableItems);
+    const usableItems = getSearchResultItems(result.items, false, geometryValidityCollections.current);
+    const resultItems = getSearchResultItems(result.items, experience.id === 'napl', geometryValidityCollections.current);
+    setSearchResults(resultItems);
+    setMapResults(usableItems);
     setLoadedResults(previous => {
       const loadedItems = new Map(previous.map(item => [JSON.stringify([item.collection, item.id]), item]));
-      usableItems.forEach(item => loadedItems.set(JSON.stringify([item.collection, item.id]), item));
+      resultItems.forEach(item => loadedItems.set(JSON.stringify([item.collection, item.id]), item));
       return [...loadedItems.values()];
     });
     setSelectedFootprints(new Set());
     setFocusedItem(null);
-    const throughThisPage = (result.currentPage - 1) * pageSize + usableItems.length;
+    const throughThisPage = (result.currentPage - 1) * pageSize + resultItems.length;
     setDiscovered(prev => throughThisPage >= prev.count ? { count: throughThisPage, hasMore: result.hasNext } : prev);
     const extent = getItemsExtent(usableItems);
     if (extent && zoomToResults) setZoomBounds(extent);
@@ -447,7 +449,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           setRightOpen(false);
         }
 
-        setZoomBounds(getItemsExtent([item]));
+        if (hasUsableItemGeometry(item, geometryValidityCollections.current.has(item.collection))) {
+          setZoomBounds(getItemsExtent([item]));
+        }
       }
       return next;
     });
@@ -472,11 +476,13 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       setRightOpen(false);
     }
     
-    setZoomBounds(getItemsExtent([item]));
+    if (hasUsableItemGeometry(item, geometryValidityCollections.current.has(item.collection))) {
+      setZoomBounds(getItemsExtent([item]));
+    }
   }
 
   const handleZoomToResults = () => {
-    const extent = getItemsExtent(searchResults);
+    const extent = getItemsExtent(mapResults);
     if (!extent) return;
     if (isMobile) setRightOpen(false);
     setZoomBounds(extent);
@@ -605,7 +611,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       const geometryValidityCollectionIds = collectionIDs.filter((_, index) =>
         hasGeometryValidityQueryable(queryablesByCollection[index]),
       );
-      const geometryValidityFilter = buildGeometryValidityFilter(queryablesByCollection);
+      const geometryValidityFilter = buildGeometryValidityFilter(
+        queryablesByCollection,
+        experience.id === 'napl',
+      );
       const naplThumbnailFilter = collectionIDs.length === 1 && collectionIDs[0] === 'NAPL'
         ? buildNaplThumbnailAvailableFilter(filters.NAPL ?? [], queryablesByCollection[0])
         : '';
@@ -1111,7 +1120,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             } 
           }}>
             <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={(locationBbox) => { replaceBboxAoi(locationBbox.join(',')); }} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
-              searchResults={searchResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
+              searchResults={mapResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
               hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'}
               activeThumbnails={activeThumbnails} setBbox={replaceBboxAoi}
             />

@@ -28,3 +28,11 @@ export const hasUsableItemGeometry = (
 
   return coordinateCount > 0 && !hasInvalidCoordinate;
 };
+
+export const getSearchResultItems = (
+  items: STACItem[],
+  includeItemsWithoutUsableGeometry: boolean,
+  geometryValidityCollections: ReadonlySet<string>,
+): STACItem[] => includeItemsWithoutUsableGeometry
+  ? items
+  : items.filter(item => hasUsableItemGeometry(item, geometryValidityCollections.has(item.collection)));

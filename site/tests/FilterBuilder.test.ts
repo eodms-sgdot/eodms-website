@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, NAPL_THUMBNAIL_FILTER_FIELD } from '../src/utils/QueryableFilterUtils.ts';
-import { hasUsableItemGeometry } from '../src/utils/STACItemUtils.ts';
+import { getSearchResultItems, hasUsableItemGeometry } from '../src/utils/STACItemUtils.ts';
+import type { STACItem } from '../src/types.ts';
 
 test('uses current queryables and supports array enums without adding geometry constraints', () => {
     const queryables = {
@@ -49,6 +50,7 @@ test('adds the fixed geometry-validity constraint only when advertised', () => {
     assert.equal(buildGeometryValidityFilter([{ geometry_valid: { type: 'boolean' } }]), 'geometry_valid = TRUE');
     assert.equal(buildGeometryValidityFilter([{ geometry_valid: { type: ['boolean', 'null'] } }]), 'geometry_valid = TRUE');
     assert.equal(buildGeometryValidityFilter([{ other: { type: 'boolean' } }]), '');
+    assert.equal(buildGeometryValidityFilter([{ geometry_valid: { type: 'boolean' } }], true), '');
 });
 
 test('builds the NAPL open-data filter for either collection mode', () => {
@@ -111,4 +113,16 @@ test('rejects explicitly invalid, missing, empty, or non-finite geometries', () 
     assert.equal(hasUsableItemGeometry({ geometry: point, properties: {} }), true);
     assert.equal(hasUsableItemGeometry({ geometry: point, properties: {} }, true), false);
     assert.equal(hasUsableItemGeometry({ geometry: point, properties: { geometry_valid: true } }, true), true);
+});
+
+test('can keep geometry-invalid records in NAPL search results while retaining existing geometry filtering elsewhere', () => {
+    const point = { type: 'Point', coordinates: [0, 0] } as GeoJSON.Point;
+    const items = [
+        { id: 'invalid', collection: 'NAPL', properties: { geometry_valid: false }, geometry: point },
+        { id: 'valid', collection: 'NAPL', properties: { geometry_valid: true }, geometry: point },
+    ] as STACItem[];
+    const validityCollections = new Set(['NAPL']);
+
+    assert.deepEqual(getSearchResultItems(items, true, validityCollections), items);
+    assert.deepEqual(getSearchResultItems(items, false, validityCollections), [items[1]]);
 });
