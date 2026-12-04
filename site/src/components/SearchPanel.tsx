@@ -341,27 +341,10 @@ export default function SearchPanel({
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}
 
-      {fixedCollectionId && (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 2, pt: 1 }}>
-          <Tooltip title={t("filtersHover")}>
-            <span>
-              <Button
-                onClick={(e) => setFilterButtonEl(e.currentTarget)}
-                disabled={loading || selectedCollections.length !== 1}
-                sx={{ minWidth: 40 }}
-              >
-                <Badge color="warning" badgeContent={countFilters()}>
-                  <FilterIcon />
-                </Badge>
-              </Button>
-            </span>
-          </Tooltip>
-        </Box>
-      )}
-
       <Blind open={Boolean(filterButtonEl)} onClose={() => setFilterButtonEl(null)}>
         <FilterPanel
           selectedCollections={selectedCollections}
+          customAndAnytimeOnly={showNaplCollectionToggle}
           countFilters={countFilters}
           clearFilters={clearFilters}
           onClose={() => setFilterButtonEl(null)}
@@ -479,6 +462,28 @@ export default function SearchPanel({
 
       <Divider />
       {showNaplCollectionToggle && (
+        <Typography variant="body2" sx={{ mx: 2, mt: 1.5 }}>
+          {t('naplSearchInstructions')}
+        </Typography>
+      )}
+      {fixedCollectionId && (
+        <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 2, pt: 1 }}>
+          <Tooltip title={t("filtersHover")}>
+            <span>
+              <Button
+                onClick={(e) => setFilterButtonEl(e.currentTarget)}
+                disabled={loading || selectedCollections.length !== 1}
+                sx={{ minWidth: 40 }}
+              >
+                <Badge color="warning" badgeContent={countFilters()}>
+                  <FilterIcon />
+                </Badge>
+              </Button>
+            </span>
+          </Tooltip>
+        </Box>
+      )}
+      {showNaplCollectionToggle && (
         <ToggleButtonGroup
           exclusive
           fullWidth
@@ -540,6 +545,7 @@ export default function SearchPanel({
       <Box sx={{ mt: "auto", display: "flex", flexDirection: "column", gap: 2, p:2 }}>
         <Box data-tour="time-picker">
           <DatePicker
+            customAndAnytimeOnly={showNaplCollectionToggle}
             searchTemporal={searchTemporal}
             setSearchTemporal={setSearchTemporal}
             startDate={startDate}

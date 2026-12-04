@@ -13,6 +13,8 @@ import QueryableChoiceFilter from "./QueryableChoiceFilter";
  * @typedef {FilterWidgetProps}
  */
 export interface FilterWidgetProps {
+    /** Hide relative date presets in date filters. */
+    customAndAnytimeOnly?: boolean;
     /**
      * The name of the collection the filters belongs to.
      *
@@ -57,6 +59,7 @@ export interface FilterWidgetProps {
  */
 const FilterWidget: React.FC<FilterWidgetProps> =({
     collectionName, 
+    customAndAnytimeOnly,
     filterData, 
     qName, 
     queryable, 
@@ -123,6 +126,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
 
             return (
                 <DateTimeFilter
+                    customAndAnytimeOnly={customAndAnytimeOnly}
                     key={queryableKey}
                     collectionName={collectionName}
                     filterData={filterValue}

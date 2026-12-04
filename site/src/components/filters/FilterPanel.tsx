@@ -17,6 +17,8 @@ import { NAPL_THUMBNAIL_FILTER_FIELD, hasGeometryValidityQueryable, hasNaplOrder
  * @typedef {FilterPanelProps}
  */
 export interface FilterPanelProps {
+    /** Hide relative date presets in date filters. */
+    customAndAnytimeOnly?: boolean;
     /**
      * The currently selected collections.
      *
@@ -49,6 +51,7 @@ export interface FilterPanelProps {
  */
 const FilterPanel: React.FC<FilterPanelProps> = ({
         selectedCollections, 
+        customAndAnytimeOnly,
         countFilters, 
         clearFilters,
         onClose}) => {
@@ -220,6 +223,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                                     </Box>
                                                 ) : (
                                                     <FilterWidget
+                                                        customAndAnytimeOnly={customAndAnytimeOnly}
                                                         key={`${collectionName}-queryable-${qName}-${(valuesMap.get(collectionName)?.get(qName) ?? []).length}`}
                                                         collectionName={collectionName}
                                                         filterData={valuesMap.get(collectionName)?.get(qName) ?? [{ id: `${qName}-0`, fieldKey: qName }]} 

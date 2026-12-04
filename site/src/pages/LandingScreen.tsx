@@ -122,10 +122,13 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [searchAnimation, setSearchAnimation] = useState(0);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [aoiGeometry, setAoiGeometry] = useState<AoiGeometry | null>(null);
-  const replaceBboxAoi = (value: string | null) => {
+  const replaceBboxAoi = useCallback((value: string | null) => {
     setAoiGeometry(null);
     setBbox(value);
-  };
+  }, [setBbox]);
+  const handleLocationSelected = useCallback((locationBbox: [number, number, number, number]) => {
+    replaceBboxAoi(locationBbox.join(','));
+  }, [replaceBboxAoi]);
   const handleAoiImported = (geometry: AoiGeometry, bounds: [number, number, number, number]) => {
     setAoiGeometry(geometry);
     setBbox(bounds.join(','));
@@ -1119,9 +1122,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               : 'none',
             } 
           }}>
-            <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={(locationBbox) => { replaceBboxAoi(locationBbox.join(',')); }} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
+            <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={handleLocationSelected} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
               searchResults={mapResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
-              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'}
+              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'} showLocationSearchBar={experience.id === 'napl'}
               activeThumbnails={activeThumbnails} setBbox={replaceBboxAoi}
             />
             {isMobile && !leftOpen && !rightOpen && (

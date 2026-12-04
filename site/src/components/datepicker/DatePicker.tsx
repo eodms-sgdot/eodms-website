@@ -11,6 +11,8 @@ import { dateRangeError } from "../../utils/PartialDates";
  * @typedef {DatePickerProps}
  */
 export interface DatePickerProps {
+    /** Hide relative date presets. */
+    customAndAnytimeOnly?: boolean;
     /**
      * The initial date range option.
      *
@@ -68,7 +70,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
     searchTemporal, setSearchTemporal,
     startDate, setStartDate,
     endDate, setEndDate,
-    onChange
+    onChange, customAndAnytimeOnly = false
 }) => {
 
     const {t } = useContext(AppContext)!; 
@@ -110,11 +112,13 @@ const DatePicker: React.FC<DatePickerProps> = ({
                 <InputLabel>{t('temporalExtent')}</InputLabel>
                 <Select value={searchTemporal} label={t('temporalExtent')} onChange={temporalChange}>
                     <MenuItem value="anytime">{t('anytime')}</MenuItem>
-                    <MenuItem value="1">{t('last24Hours')}</MenuItem>
-                    <MenuItem value="2">{t('last48Hours')}</MenuItem>
-                    <MenuItem value="30">{t('last30')}</MenuItem>
-                    <MenuItem value="90">{t('last90')}</MenuItem>
-                    <MenuItem value="365">{t('last1Year')}</MenuItem>
+                    {!customAndAnytimeOnly && [
+                        <MenuItem key="1" value="1">{t('last24Hours')}</MenuItem>,
+                        <MenuItem key="2" value="2">{t('last48Hours')}</MenuItem>,
+                        <MenuItem key="30" value="30">{t('last30')}</MenuItem>,
+                        <MenuItem key="90" value="90">{t('last90')}</MenuItem>,
+                        <MenuItem key="365" value="365">{t('last1Year')}</MenuItem>,
+                    ]}
                     <MenuItem value="custom">{t('customDate')}</MenuItem>
                 </Select>
             </FormControl>

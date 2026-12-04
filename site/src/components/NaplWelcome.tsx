@@ -32,10 +32,7 @@ export default function NaplWelcome() {
           </Typography>
         </Box>
       </Box>
-      <Typography variant="body2" sx={{ p: 2, bgcolor: 'background.paper', lineHeight: 1.6 }}>
-        {t('naplWelcomeBody')}
-      </Typography>
-      <Box sx={{ px: 2, pb: 1.5, bgcolor: 'background.paper' }}>
+      <Box sx={{ px: 2, py: 1.5, bgcolor: 'background.paper' }}>
         <NaplContactInfo />
       </Box>
     </Box>

@@ -71,6 +71,8 @@ interface StacMapProps {
   onHoverItem?: (id: string | null) => void;
   /** Fit the initial map view to Canada */
   focusCanada?: boolean;
+  /** Show the location search as an always-visible bar */
+  showLocationSearchBar?: boolean;
   /** Dictionary mapping STAC Item IDs to the URL of their active thumbnail image */
   activeThumbnails?: Record<string, string>;
   /** Used to clear the current AOI */
@@ -552,11 +554,13 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
   );
 }
 
-function SearchControl({onLocationSelected, searchLabel, drawnItemsRef, selectedProvider}: {
+function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsRef, selectedProvider, showBar}: {
   onLocationSelected: (bbox: [number, number, number, number]) => void;
   searchLabel: string;
+  clearLabel: string;
   drawnItemsRef: React.RefObject<L.FeatureGroup>;
   selectedProvider: string;
+  showBar: boolean;
 }) {
   const map = useMap();
   
@@ -569,12 +573,13 @@ function SearchControl({onLocationSelected, searchLabel, drawnItemsRef, selected
 
     const searchControl = new (GeoSearchControl as unknown as new (options: object) => L.Control)({
       provider: provider,
-      style: 'button',
+      style: showBar ? 'bar' : 'button',
       autoClose: true,
       keepResult: true,
       retainZoomLevel: false,
       showMarker: false,
       searchLabel: searchLabel + '...',
+      ...(showBar ? { clearSearchLabel: clearLabel } : {}),
     });
 
     const handleShowLocation = (event:LeafletEvent) => {
@@ -604,13 +609,17 @@ function SearchControl({onLocationSelected, searchLabel, drawnItemsRef, selected
     };
     
     map.addControl(searchControl);
+    if (showBar) {
+      map.getContainer().querySelector<HTMLInputElement>('.leaflet-geosearch-bar input')
+        ?.setAttribute('aria-label', searchLabel);
+    }
     map.on('geosearch/showlocation', handleShowLocation);
 
     return () => {
       map.removeControl(searchControl);
       map.off('geosearch/showlocation', handleShowLocation);
     };
-  }, [map, searchLabel, onLocationSelected, drawnItemsRef, selectedProvider]);
+  }, [map, searchLabel, clearLabel, onLocationSelected, drawnItemsRef, selectedProvider, showBar]);
 
   return null;
 }
@@ -643,6 +652,7 @@ const FootprintStyles = () => {
 
   return (
   <GlobalStyles styles={{
+    '.napl-location-search-map .leaflet-geosearch-bar': { top: 42, marginLeft: 60 },
     '@keyframes stacFootprintIn': {
       from: { opacity: 0, transform: 'scale(0.85)' },
       to: { opacity: 1, transform: 'none' },
@@ -842,7 +852,7 @@ export default function StacMap(props: StacMapProps) {
   return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} />;
 }
 
-function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, activeThumbnails = {}, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef }: StacMapProps & {
+function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, activeThumbnails = {}, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef }: StacMapProps & {
   previousViewRequestRef: React.RefObject<MapViewRequest | null>;
 }) {
   const theme = useTheme();
@@ -916,6 +926,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       maxBoundsViscosity={baseMapLayer?.type === "wmts" ? 1 : 0}
       zoomAnimation={false}
       crs={baseMapLayer?.type === "wmts" ? ARCTIC_CRS : L.CRS.EPSG3857}
+      className={showLocationSearchBar ? 'napl-location-search-map' : undefined}
       style={{ height: '100%', width: '100%' }}
       data-tour="map"
     >
@@ -934,7 +945,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
         <></> // No layer found
       )
       }
-      <SearchControl onLocationSelected={onLocationSelected} searchLabel={t('locationPlaceholder')} drawnItemsRef={drawnItemsRef} selectedProvider={locationSearchProvider}/>
+      <SearchControl onLocationSelected={onLocationSelected} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} drawnItemsRef={drawnItemsRef} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
       <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox}/>
       <ClearAoiController trigger={clearAoiTrigger} drawnItemsRef={drawnItemsRef} />
       <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} focusCanada={focusCanada} previousRequestRef={previousViewRequestRef} />
