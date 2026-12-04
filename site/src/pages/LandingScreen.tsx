@@ -83,7 +83,7 @@ interface LandingScreenProps {
 }
 
 export default function LandingScreen({ experience }: LandingScreenProps) {
-  const { isActive: tourActive, startTour, endTour } = useTour();
+  const { isActive: tourActive, startTour, endTour, startStep: tourStartStep } = useTour();
   const [searchParams, setSearchParams] = useSearchParams();
   
   const { stacEndpoint, searchLimit, setSearchLimit, searchTemporal, setSearchTemporal, searchStartDate, setSearchStartDate, searchEndDate, setSearchEndDate,
@@ -1243,6 +1243,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     <InteractiveTour
       steps={tourSteps}
       isActive={tourActive}
+      startStep={tourStartStep}
       onComplete={endTour}
       onStepChange={useCallback((step: TourStep) => {
         if (step.id === 'search-button' && experience.id === 'eodms' && step.collectionId && step.temporalOption) {

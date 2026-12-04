@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, useRef } from 'react';
+import { useContext, useEffect, useLayoutEffect, useState, useRef } from 'react';
 import {
   Box,
   Button,
@@ -45,11 +45,18 @@ export default function InteractiveTour({
   onStepChange,
 }: InteractiveTourProps) {
   const { t } = useContext(AppContext)!;
-  const [currentStep, setCurrentStep] = useState(startStep);
+  const boundedStartStep = Math.min(Math.max(startStep, 0), Math.max(steps.length - 1, 0));
+  const [currentStep, setCurrentStep] = useState(boundedStartStep);
   const [highlightRect, setHighlightRect] = useState<DOMRect | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (isActive) {
+      setCurrentStep(boundedStartStep);
+    }
+  }, [isActive, boundedStartStep]);
 
   const step = steps[currentStep];
 
@@ -72,14 +79,11 @@ export default function InteractiveTour({
       // No target element - position card at top center
       const tooltipWidth = 360;
       const viewportMargin = 20;
-      
-      let top = viewportMargin + 60; // Below the toolbar
-      let left = window.innerWidth / 2 - tooltipWidth / 2;
-      
-      // Clamp horizontal position
       const maxLeft = Math.max(viewportMargin, window.innerWidth - tooltipWidth - viewportMargin);
-      left = Math.max(viewportMargin, Math.min(left, maxLeft));
-      
+      const maxTop = Math.max(viewportMargin, window.innerHeight - 220);
+      const top = Math.min(viewportMargin + 60, maxTop);
+      const left = Math.max(viewportMargin, Math.min(window.innerWidth / 2 - tooltipWidth / 2, maxLeft));
+
       setHighlightRect(null);
       setTooltipPos({ top, left });
       return;
@@ -159,6 +163,16 @@ export default function InteractiveTour({
         top = Math.max(viewportMargin, Math.min(top, maxTop));
 
         setTooltipPos({ top, left });
+      } else {
+        const tooltipWidth = 360;
+        const viewportMargin = 20;
+        const maxLeft = Math.max(viewportMargin, window.innerWidth - tooltipWidth - viewportMargin);
+        const maxTop = Math.max(viewportMargin, window.innerHeight - 220);
+        setHighlightRect(null);
+        setTooltipPos({
+          top: Math.min(viewportMargin + 60, maxTop),
+          left: Math.max(viewportMargin, Math.min(window.innerWidth / 2 - tooltipWidth / 2, maxLeft)),
+        });
       }
     };
 
@@ -194,6 +208,7 @@ export default function InteractiveTour({
     if (currentStep < steps.length - 1) {
       setCurrentStep(currentStep + 1);
     } else {
+      setCurrentStep(0);
       onComplete?.();
     }
   };

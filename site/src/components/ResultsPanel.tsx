@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useContext, type MouseEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useContext, type MouseEvent, type KeyboardEvent } from "react";
 import {
   Box,
   Typography,
@@ -299,6 +299,17 @@ export default function ResultsPanel({
   const allPageItemsSelected = results.length > 0 && selectedPageItemCount === results.length;
   const hasPageThumbnails = results.some(item => Boolean(activeThumbnails[item.id]));
   const { t, orders, isOrderingSupported, triggerNewOrder, expireOrder, stacEndpoint, authToken, getValidAuthToken } = useContext(AppContext)!;
+
+  const setSelectionHeader = useCallback((cell: HTMLTableCellElement | null) => {
+    if (!cell) return;
+    const table = cell.closest("table");
+    if (!table) return;
+    const updateWidth = () => table.style.setProperty("--selection-column-width", `${cell.getBoundingClientRect().width}px`);
+    updateWidth();
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(cell);
+    return () => observer.disconnect();
+  }, []);
 
   
   // Tracks multiple item IDs currently ordered. 
@@ -1180,10 +1191,15 @@ export default function ResultsPanel({
         "& td, & th": { whiteSpace: "nowrap", py: 0.25, px: 0.75 },
         "& th:nth-of-type(-n+4), & td:nth-of-type(-n+4)": { width: "1%", px: 0.25 },
         "& .MuiTableCell-paddingCheckbox": { width: "1%", px: 0.25 },
+        "& th:nth-of-type(-n+2), & td:nth-of-type(-n+2)": { position: "sticky" },
+        "& th:first-of-type, & td:first-of-type": { left: 0 },
+        "& th:nth-of-type(2), & td:nth-of-type(2)": { left: "var(--selection-column-width, 0px)" },
+        "& thead th:nth-of-type(-n+2)": { zIndex: 3 },
+        "& tbody td:nth-of-type(-n+2)": { zIndex: 1 },
       }}>
         <TableHead>
           <TableRow>
-            <TableCell padding="checkbox" sx={{ borderLeft: "4px solid transparent" }}>
+            <TableCell ref={setSelectionHeader} padding="checkbox" sx={{ borderLeft: "4px solid transparent" }}>
               <Tooltip title={t("selectAllOnPage")}>
                 <Checkbox
                   size="small"
@@ -1223,6 +1239,7 @@ export default function ResultsPanel({
             const isThumbnailActive = !!activeThumbnails[item.id];
             const isFocused = item.id === focusedItem;
             const isHighlighted = isSelected || isFocused;
+            const rowTint = isFocused ? alpha(brandColor, 0.1) : isSelected ? alpha(highlightColor, 0.12) : isHovered ? alpha(itemColor, 0.12) : undefined;
             const thumbUrl = buildThumbUrl(item);
 
             return (
@@ -1236,8 +1253,12 @@ export default function ResultsPanel({
                 sx={{
                   cursor: "pointer",
                   "&:focus-visible": { outline: `2px solid ${brandColor}`, outlineOffset: -2 },
-                  bgcolor: isFocused ? alpha(brandColor, 0.1) : isSelected ? alpha(highlightColor, 0.12) : isHovered ? alpha(itemColor, 0.12) : undefined,
+                  bgcolor: rowTint,
                   "& > td": isHighlighted ? { borderTop: `2px solid ${brandColor}`, borderBottom: `2px solid ${brandColor}` } : undefined,
+                  "& > td:nth-of-type(-n+2)": {
+                    bgcolor: "background.paper",
+                    backgroundImage: rowTint ? `linear-gradient(${rowTint}, ${rowTint})` : "none",
+                  },
                   "& > td:first-of-type": { borderLeft: `4px solid ${isHighlighted ? brandColor : "transparent"}` },
                   "& > td:last-of-type": isHighlighted ? { borderRight: `2px solid ${brandColor}` } : undefined,
                 }}
