@@ -103,6 +103,9 @@ can repeat an item ID. Numbered labels retain their result-list positions and
 are removed on deselection or when switching to Points mode, without leaving
 stale markers behind.
 
+In the results table, the selection and thumbnail controls remain visible while
+scrolling horizontally. Other columns continue to scroll normally.
+
 ## GeoJSON Areas of Interest
 
 The map's import button reads `.geojson` or `.json` files entirely in the browser.
