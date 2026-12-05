@@ -13,7 +13,7 @@ import SearchDateSection from './datepicker/SearchDateSection';
 import SearchSortMenu from './SearchSortMenu';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
-import { isTemporalFilterField } from '../utils/FilterBuilder';
+import { isCountedFilter } from '../utils/FilterBuilder';
 import Blind from './Blind';
 import SearchIcon from '@mui/icons-material/Search';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
@@ -128,7 +128,7 @@ export default function SearchPanel({
         .filter(name => collectionName ? name === collectionName : !fixedCollectionId || name === fixedCollectionId)
         .forEach((name) => {
           filters[name].forEach((filterValue) => {
-              if(filterValue.operation && filterValue.value !== undefined && filterValue.value !== '' && !isTemporalFilterField(filterValue.fieldKey)) {
+              if(isCountedFilter(filterValue)) {
                 count = count + 1;
               }
           });  
@@ -271,6 +271,7 @@ export default function SearchPanel({
       naplOpenData={naplOpenData}
       onNaplOpenDataChange={onNaplOpenDataChange}
       filterCount={countFilters(fixedCollectionId)}
+      activeFilters={(filters[fixedCollectionId] ?? []).filter(isCountedFilter)}
       clearFilters={() => clearCollectionFilters(fixedCollectionId)}
       searchTemporal={searchTemporal}
       setSearchTemporal={setSearchTemporal}

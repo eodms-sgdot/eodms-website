@@ -4,7 +4,8 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import { AppContext } from '../AppContext';
-import type { STACCollection } from '../types';
+import type { FilterValue, STACCollection, STACQueryable } from '../types';
+import { NAPL_THUMBNAIL_FILTER_FIELD } from '../utils/QueryableFilterUtils';
 import NaplWelcome from './NaplWelcome';
 import SearchDateSection from './datepicker/SearchDateSection';
 import FilterPanel from './filters/FilterPanel';
@@ -18,6 +19,7 @@ interface NaplSearchPanelProps {
   naplOpenData: boolean;
   onNaplOpenDataChange: (openData: boolean) => void;
   filterCount: number;
+  activeFilters: FilterValue[];
   clearFilters: () => void;
   searchTemporal: string;
   setSearchTemporal: (value: string) => void;
@@ -34,12 +36,24 @@ interface NaplSearchPanelProps {
 
 export default function NaplSearchPanel({
   collectionId, selectedCollections, loading, collectionsError, naplOpenData, onNaplOpenDataChange,
-  filterCount, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
+  filterCount, activeFilters, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
   setEndDate, supportsSorting, sortby, setSortby, executeSearch, onClose,
 }: NaplSearchPanelProps) {
   const { t } = useContext(AppContext)!;
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [queryables, setQueryables] = useState(new Map<string, Record<string, STACQueryable>>());
   const canFilter = !loading && selectedCollections.length === 1 && selectedCollections[0].id === collectionId;
+  const filterPreview = activeFilters.map(filter => {
+    const label = filter.fieldKey === NAPL_THUMBNAIL_FILTER_FIELD
+      ? t('thumbnailAvailable')
+      : queryables.get(collectionId)?.[filter.fieldKey]?.title || filter.fieldKey;
+    const value = filter.value;
+    const displayValue = typeof value === 'boolean' ? t(value ? 'trueValue' : 'falseValue')
+      : value === null ? t('nullValue')
+      : Array.isArray(value) ? value.map(bound => bound ?? '…').join(' – ')
+      : typeof value === 'object' ? value.duration : String(value);
+    return `${label} ${filter.operation} ${displayValue}`;
+  }).join(', ');
 
   return (
     <Box id="search-panel" sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, position: 'relative' }} data-tour="collections">
@@ -76,27 +90,32 @@ export default function NaplSearchPanel({
           <SearchDateSection customAndAnytimeOnly selectedCollections={selectedCollections}
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
             startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
+          <Box sx={{ position: 'relative' }}>
           <Accordion expanded={filtersOpen && canFilter} onChange={(_, expanded) => setFiltersOpen(expanded)} disabled={!canFilter} disableGutters>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="napl-filters-content" id="napl-filters-header">
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
+            <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="napl-filters-content" id="napl-filters-header"
+              sx={filterCount > 0 ? { '& .MuiAccordionSummary-content': { pr: 12 } } : undefined}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('filters')}</Typography>
                 <Chip component="span" size="small" color="primary" label={filterCount}
                   sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
+                {!(filtersOpen && canFilter) && filterPreview && (
+                  <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{filterPreview}</Typography>
+                )}
               </Box>
             </AccordionSummary>
             <AccordionDetails sx={{ pt: 0 }}>
               {filtersOpen && canFilter && <>
-                {filterCount > 0 && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <Button size="small" onClick={clearFilters} aria-label={t('clearFiltersHover')} sx={{ textTransform: 'none' }}>
-                    {t('clear')} ({filterCount})
-                  </Button>
-                </Box>}
                 <FilterPanel inline prioritizeNaplQueryables customAndAnytimeOnly
                   selectedCollections={selectedCollections} countFilters={() => filterCount}
-                  clearFilters={clearFilters} onClose={() => setFiltersOpen(false)} />
+                  clearFilters={clearFilters} onClose={() => setFiltersOpen(false)} onQueryablesLoaded={setQueryables} />
               </>}
             </AccordionDetails>
           </Accordion>
+          {filterCount > 0 && <Button size="small" onClick={clearFilters} aria-label={t('resetFilters')} title={t('resetFilters')}
+            sx={{ position: 'absolute', top: 0, right: 40, height: 48, minWidth: 0, px: 0, textTransform: 'none', textDecoration: 'underline' }}>
+            {t('reset')}
+          </Button>}
+          </Box>
         </Box>
       </Box>
       <Box sx={{

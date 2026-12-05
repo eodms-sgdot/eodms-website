@@ -8,6 +8,9 @@ const TEMPORAL_FILTER_FIELDS = new Set(["datetime", "start_datetime", "end_datet
 export const isTemporalFilterField = (fieldKey: string): boolean =>
     TEMPORAL_FILTER_FIELDS.has(fieldKey.toLowerCase());
 
+export const isCountedFilter = (filter: FilterValue): boolean =>
+    Boolean(filter.operation && filter.value !== undefined && filter.value !== '' && !isTemporalFilterField(filter.fieldKey));
+
 /**
  * Builds a CQL2 filter query parameter based on the supplied filters
  * @param filters The filters to be added to the 

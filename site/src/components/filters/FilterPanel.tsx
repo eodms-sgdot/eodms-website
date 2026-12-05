@@ -35,6 +35,7 @@ export interface FilterPanelProps {
     inline?: boolean;
     /** Put commonly used NAPL fields first. */
     prioritizeNaplQueryables?: boolean;
+    onQueryablesLoaded?: (queryables: Map<string, Record<string, STACQueryable>>) => void;
     /**
      * The currently selected collections.
      *
@@ -70,6 +71,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
         customAndAnytimeOnly,
         inline = false,
         prioritizeNaplQueryables = false,
+        onQueryablesLoaded,
         countFilters, 
         clearFilters,
         onClose}) => {
@@ -157,7 +159,11 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                     return [collectionName, {}] as const;
                 }));
 
-                if (!cancelled) setQueryablesMap(new Map(entries));
+                if (!cancelled) {
+                    const nextQueryables = new Map(entries);
+                    setQueryablesMap(nextQueryables);
+                    onQueryablesLoaded?.(nextQueryables);
+                }
             } 
             catch (e) {
                 console.warn("Queryables for collection unreachable", e); 
@@ -169,7 +175,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
 
         fetchFilters();
         return () => { cancelled = true; };
-    }, [stacEndpoint, authToken, getValidAuthToken, selectedCollections]);
+    }, [stacEndpoint, authToken, getValidAuthToken, selectedCollections, onQueryablesLoaded]);
 
     return (
         <Box
