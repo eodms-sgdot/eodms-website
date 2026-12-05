@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, NAPL_THUMBNAIL_FILTER_FIELD } from '../src/utils/QueryableFilterUtils.ts';
+import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, NAPL_THUMBNAIL_FILTER_FIELD, NumericRangeError } from '../src/utils/QueryableFilterUtils.ts';
 import { getSearchResultItems, hasUsableItemGeometry } from '../src/utils/STACItemUtils.ts';
 import type { STACItem } from '../src/types.ts';
 
@@ -18,7 +18,31 @@ test('uses current queryables and supports array enums without adding geometry c
         { id: 'retired', fieldKey: 'retired_field', type: 'string', operation: '=', value: 'old' },
     ];
 
-    assert.equal(buildQueryableFilterClauses(filters, queryables).join(' AND '), "sar:polarizations = 'HH HV' AND nested:choices = 'VV'");
+    assert.equal(buildQueryableFilterClauses(filters, queryables).join(' AND '), "\"sar:polarizations\" = 'HH HV' AND \"nested:choices\" = 'VV'");
+});
+
+test('quotes and escapes queryable property names when required by CQL2', () => {
+    const queryables = {
+        'aerial-photo:scale': { type: 'number' },
+        'camera"name': { type: 'string' },
+    };
+    const filters = [
+        { id: 'scale', fieldKey: 'aerial-photo:scale', type: 'number', operation: '=', value: 7000 },
+        { id: 'camera', fieldKey: 'camera"name', type: 'string', operation: '=', value: 'sample' },
+    ];
+    assert.equal(buildQueryableFilterClauses(filters, queryables).join(' AND '),
+        '"aerial-photo:scale" = 7000 AND "camera""name" = \'sample\'');
+});
+
+test('LIKE string filters match anywhere without duplicating boundary wildcards', () => {
+    const filter = { id: 'name', fieldKey: 'name', type: 'string', operation: 'LIKE', value: 'sample' };
+    const queryables = { name: { type: 'string' } };
+    for (const value of ['sample', '%sample', 'sample%', '%sample%']) {
+        assert.deepEqual(buildQueryableFilterClauses([{ ...filter, value }], queryables), ["name LIKE '%sample%'"]);
+    }
+    assert.deepEqual(buildQueryableFilterClauses([{ ...filter, value: "O'Brien" }], queryables), ["name LIKE '%O''Brien%'"]);
+    assert.deepEqual(buildQueryableFilterClauses([{ ...filter, value: '' }], queryables), []);
+    assert.deepEqual(buildQueryableFilterClauses([{ ...filter, operation: '=', value: 'sample' }], queryables), ["name = 'sample'"]);
 });
 
 test('preserves false and numeric zero when building CQL2', () => {
@@ -32,6 +56,25 @@ test('preserves false and numeric zero when building CQL2', () => {
     ];
 
     assert.equal(buildQueryableFilterClauses(filters, queryables).join(' AND '), 'is_active = FALSE AND count = 0');
+});
+
+test('builds inclusive numeric BETWEEN clauses with quoted field names', () => {
+    const queryables = { 'aerial-photo:scale': { type: 'integer', minimum: 0, maximum: 10000 } };
+    const filter = { id: 'scale', fieldKey: 'aerial-photo:scale', type: 'number', operation: 'between', value: ['0', '7000'] };
+    assert.deepEqual(buildQueryableFilterClauses([filter], queryables), ['"aerial-photo:scale" BETWEEN 0 AND 7000']);
+    assert.deepEqual(buildQueryableFilterClauses([{ ...filter, value: ['7', '7'] }], queryables), ['"aerial-photo:scale" BETWEEN 7 AND 7']);
+    assert.deepEqual(buildQueryableFilterClauses([{ ...filter, fieldKey: 'measure', value: ['-1.5', '2.25'] }],
+        { measure: { type: 'number' } }), ['measure BETWEEN -1.5 AND 2.25']);
+});
+
+test('rejects incomplete, reversed, non-finite, out-of-bounds, or non-integer ranges', () => {
+    const queryables = { scale: { type: 'integer', minimum: 0, maximum: 10000 } };
+    for (const value of [['', ''], ['1', ''], ['2', '1'], ['1.5', '2'], ['-1', '3'],
+        ['1', '10001'], ['1', 'Infinity'], ['1', '1e999'], 7000]) {
+        assert.throws(() => buildQueryableFilterClauses([
+            { id: 'scale', fieldKey: 'scale', type: 'number', operation: 'between', value },
+        ], queryables), NumericRangeError);
+    }
 });
 
 test('drops enum selections that the current schema no longer advertises', () => {

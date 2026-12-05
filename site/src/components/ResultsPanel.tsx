@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useContext, type MouseEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   Box,
   Typography,
@@ -51,9 +52,10 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DownloadIcon from "@mui/icons-material/Download";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import LuggageIcon from "@mui/icons-material/Luggage";
+import AddCardSharpIcon from "@mui/icons-material/AddCardSharp";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
 import HourglassEmptyIcon from "@mui/icons-material/HourglassEmpty";
-import Inventory2Icon from "@mui/icons-material/Inventory2";
+import DownloadingSharpIcon from "@mui/icons-material/DownloadingSharp";
 import DownloadDoneIcon from "@mui/icons-material/DownloadDone";
 import ReplayIcon from "@mui/icons-material/Replay";
 import ViewAgendaIcon from "@mui/icons-material/ViewAgenda";
@@ -212,6 +214,7 @@ interface ResultsPanelProps {
   hoveredItem: string | null;
   /** Callback fired when the pointer enters or leaves a result card */
   onHoverItem: (id: string | null) => void;
+  mapActionTarget?: { id: string; element: HTMLElement } | null;
   /** Dictionary tracking which STAC Items have their map thumbnails active */
   activeThumbnails: Record<string, string>;
   /** Callback fired when a user toggles the image overlay button */
@@ -268,6 +271,7 @@ export default function ResultsPanel({
   focusedItem,
   hoveredItem,
   onHoverItem,
+  mapActionTarget,
   activeThumbnails,
   onToggleThumbnail,
   onRemovePageThumbnails,
@@ -388,7 +392,7 @@ export default function ResultsPanel({
   const renderNaplCartCount = (itemId: string) => (
     <Badge badgeContent={naplCartPhotoCounts.get(itemId) ?? 0} color="secondary" max={100}
       aria-label={t("naplCartCount").replace("{count}", String(naplCartPhotoCounts.get(itemId) ?? 0))}>
-      <LuggageIcon fontSize="small" />
+      <AddCardSharpIcon fontSize="small" />
     </Badge>
   );
   const [naplConfirmation, setNaplConfirmation] = useState<{
@@ -943,7 +947,7 @@ export default function ResultsPanel({
         } else if (!userId) {
           action = (
             <Tooltip title={t("loginToOrder")}>
-              <span><IconButton size="small" disabled aria-label={t("orderZip")}><Inventory2Icon fontSize="small" /></IconButton></span>
+              <span><IconButton size="small" disabled aria-label={t("orderZip")}>{isNaplExperience ? <AddCardSharpIcon fontSize="small" /> : <DownloadingSharpIcon fontSize="small" />}</IconButton></span>
             </Tooltip>
           );
         } else if (!associatedOrder) {
@@ -951,7 +955,7 @@ export default function ResultsPanel({
             <Tooltip title={isItemLoading ? t("requesting") : `${t("orderZip")} - ${t("downloadZipArchive")}`}>
               <span>
                 <IconButton size="small" color="primary" disabled={isItemLoading} aria-label={t("orderZip")} onClick={order}>
-                  {isItemLoading ? <CircularProgress size={18} /> : <Inventory2Icon fontSize="small" />}
+                  {isItemLoading ? <CircularProgress size={18} /> : isNaplExperience ? <AddCardSharpIcon fontSize="small" /> : <DownloadingSharpIcon fontSize="small" />}
                 </IconButton>
               </span>
             </Tooltip>
@@ -1049,7 +1053,7 @@ export default function ResultsPanel({
             ) : !userId ? (
               <Tooltip title={t("loginToOrder")}>
                 <span>
-                  <Button size="small" variant="outlined" disabled startIcon={<Inventory2Icon />}>
+                  <Button size="small" variant="outlined" disabled startIcon={isNaplExperience ? <AddCardSharpIcon /> : <DownloadingSharpIcon />}>
                     {t("orderZip")}
                   </Button>
                 </span>
@@ -1059,7 +1063,7 @@ export default function ResultsPanel({
                 <Button
                   size="small"
                   variant="outlined"
-                  startIcon={<Inventory2Icon />}
+                  startIcon={isNaplExperience ? <AddCardSharpIcon /> : <DownloadingSharpIcon />}
                   disabled={isItemLoading}
                   onClick={() => handleCreateOrder(item.id, (orderKey ? orderKey : ''), item.collection)}
                   sx={inButtonProgressSx}
@@ -1321,7 +1325,7 @@ export default function ResultsPanel({
   };
 
   return (
-    <Box sx={{ height: "100%", display: "flex", flexDirection: "column" }} data-tour="results-panel">
+    <Box id="results-panel" sx={{ height: "100%", display: "flex", flexDirection: "column" }} data-tour="results-panel">
       <Box
         sx={{
           p: 2,
@@ -1373,7 +1377,7 @@ export default function ResultsPanel({
               <Tooltip title={t("tableView")}><TableRowsIcon fontSize="small" /></Tooltip>
             </ToggleButton>
           </ToggleButtonGroup>
-          <IconButton onClick={onClose} size="small" sx={{ color: "white" }}>
+          <IconButton aria-label={t("close")} onClick={onClose} size="small" sx={{ color: "white" }}>
             <CloseIcon />
           </IconButton>
         </Box>
@@ -1381,7 +1385,7 @@ export default function ResultsPanel({
 
       {isNaplExperience && (
         <Box sx={{ px: 2, py: 0.5, borderBottom: 1, borderColor: "divider" }}>
-          <Button startIcon={<LuggageIcon />} onClick={() => void openNaplOrder([])} disabled={naplSubmitting || naplOptionsLoading}>
+          <Button startIcon={<AddCardSharpIcon />} onClick={() => void openNaplOrder([])} disabled={naplSubmitting || naplOptionsLoading}>
             {t("naplCart")} ({naplCartItems.length})
           </Button>
           {naplStorageError && <Alert severity="warning">{t("naplCartStorageError")}</Alert>}
@@ -1891,6 +1895,33 @@ export default function ResultsPanel({
           {sourceCopyNotice === "success" ? t("stacJsonCopied") : t("stacJsonCopyFailed")}
         </Alert>
       </Snackbar>
+      {mapActionTarget && mapActionTarget.id === focusedItem && (() => {
+        const item = results.find(result => result.id === mapActionTarget.id);
+        if (!item) return null;
+        const thumbUrl = buildThumbUrl(item);
+        const isThumbnailActive = Boolean(activeThumbnails[item.id]);
+        const thumbnailLabel = t(isThumbnailActive ? "hideMapHover" : "showMapHover");
+        return createPortal(
+          <Box onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}
+            onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
+            sx={{
+              display: "flex", alignItems: "center", gap: 0.5,
+              "& .MuiIconButton-root": { bgcolor: "background.paper", boxShadow: 1, opacity: 0.9 },
+              "& .MuiIconButton-root:hover, & .MuiIconButton-root:focus-visible": { bgcolor: "background.paper", opacity: 1 },
+            }}>
+            {renderOrderActions(item, true)}
+            <Tooltip title={thumbnailLabel}>
+              <span>
+                <IconButton size="small" disabled={!thumbUrl} color={isThumbnailActive ? "success" : "default"}
+                  aria-label={thumbnailLabel} aria-pressed={isThumbnailActive}
+                  onClick={() => onToggleThumbnail(item.id, thumbUrl)}>
+                  {isThumbnailActive ? <ImageIcon fontSize="small" /> : <ImageOutlinedIcon fontSize="small" />}
+                </IconButton>
+              </span>
+            </Tooltip>
+          </Box>, mapActionTarget.element,
+        );
+      })()}
     </Box>
   );
 }

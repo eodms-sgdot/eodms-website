@@ -1,9 +1,10 @@
-import { Box, FormControl, InputLabel, MenuItem, Select, TextField } from '@mui/material';
-import type { SelectChangeEvent } from '@mui/material';
+import { Box, InputAdornment, TextField } from '@mui/material';
 import { useContext } from 'react';
 import type { STACQueryable, FilterValue } from '../../types';
 import { AppContext } from '../../AppContext';
 import { useSyncFilterData } from './useSyncFilterData';
+import FilterOperatorControl from './FilterOperatorControl';
+import { numericFilterOptions } from './numericFilterOptions';
 
 /**
  * The properties required to populate the filter field for an integer type.
@@ -12,6 +13,7 @@ import { useSyncFilterData } from './useSyncFilterData';
  * @typedef {IntegerFilterProps}
  */
 interface IntegerFilterProps {
+    inline?: boolean;
     /**
      * The name of the collection the filter belongs to.
      *
@@ -48,6 +50,7 @@ interface IntegerFilterProps {
  * @returns {React.ElementType}
  */
 const IntegerFilter: React.FC<IntegerFilterProps> = ({
+  inline = false,
   collectionName,
   filterData,
   queryable,
@@ -97,48 +100,63 @@ const IntegerFilter: React.FC<IntegerFilterProps> = ({
    * Handler to handle what happens when a filter operation is updated.
    * @param event 
    */
-  const handleFilterOperationChange = (event: SelectChangeEvent) => {
-      const newOperation = event.target.value;
+  const handleFilterOperationChange = (newOperation: string) => {
       setLocalOperation(newOperation);
 
-      const newFilter: FilterValue = {...filterData, type: 'number', operation: newOperation};
+      const newFilter: FilterValue = newOperation === 'between'
+        ? {...filterData, type: 'number', operation: newOperation, value: [String(localValue ?? ''), '']}
+        : {...filterData, type: 'number', operation: newOperation};
       updateFilterHandler(collectionName, newFilter);      
   };
 
+  const operationControl = (
+    <FilterOperatorControl
+      id={filterData.id}
+      inline={inline}
+      value={localOperation}
+      onChange={handleFilterOperationChange}
+      options={numericFilterOptions(t('between'))}
+    />
+  );
+  const filterInput = (
+    <TextField
+      size="small"
+      label={queryable.title || filterData.fieldKey}
+      variant="outlined"
+      value={localValue}
+      slotProps={{
+        htmlInput: {min: minimum, max: maximum},
+        inputLabel: inline ? { shrink: true } : undefined,
+        input: {
+          endAdornment: inline ? (
+            <InputAdornment
+              position="end"
+              sx={{ height: '100%', maxHeight: 'none', ml: 0, mr: 0, borderLeft: 1, borderColor: 'divider' }}
+            >
+              {operationControl}
+            </InputAdornment>
+          ) : undefined,
+        },
+      }}
+      onChange={handleFilterValueChange}
+      onBlur={commitValue}
+      onKeyDown={(e) => { if (e.key === 'Enter') commitValue(); }}
+      placeholder={t('numberPlaceholder')}
+      color={valid ? 'primary' : 'warning'}
+      sx={{
+        width: inline ? 0 : '50vw',
+        flex: inline ? 1 : undefined,
+        minWidth: inline ? 0 : undefined,
+        maxWidth: inline ? '100%' : 374,
+        '& .MuiOutlinedInput-root': { height: inline ? 40 : undefined, pr: inline ? 0 : undefined },
+      }}
+    />
+  );
+
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: 1, width: '75vw' }}>
-      <FormControl variant="outlined" size="small" sx={{ width: '25vw', maxWidth:182 }}>
-        <InputLabel shrink id="select-field-label">
-          {t('operation')}
-        </InputLabel>
-        <Select
-          labelId="select-field-label"
-          value={localOperation}
-          onChange={handleFilterOperationChange}
-          label={t('operation')}
-        >
-          {<MenuItem value="=">{'='}</MenuItem>}
-          {<MenuItem value="<">{'<'}</MenuItem>}
-          {<MenuItem value=">">{'>'}</MenuItem>}
-          {<MenuItem value="<=">{'<='}</MenuItem>}
-          {<MenuItem value=">=">{'>='}</MenuItem>}
-          {<MenuItem value="<>">{'<>'}</MenuItem>}
-          {<MenuItem value="between">{t('between')}</MenuItem>}
-        </Select>
-      </FormControl>
-      <TextField
-        size="small"
-        label={queryable.title || filterData.fieldKey}
-        variant="outlined"
-        value={localValue}
-        slotProps={{ htmlInput: {min: minimum,  max: maximum} }}
-        onChange={handleFilterValueChange}
-        onBlur={commitValue}
-        onKeyDown={(e) => { if (e.key === 'Enter') commitValue(); }}
-        placeholder={t('numberPlaceholder')}
-        color={valid ? 'primary' : 'warning'}
-        sx={{ width: '50vw', maxWidth: 374}}
-      />
+    <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: inline ? 'stretch' : 'flex-end', gap: 0.75, width: inline ? '100%' : '75vw' }}>
+      {!inline && operationControl}
+      {filterInput}
     </Box>
   );
 };

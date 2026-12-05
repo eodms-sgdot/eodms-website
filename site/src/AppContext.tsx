@@ -24,6 +24,8 @@ export interface AppContextType {
   setUsername: (username: string | null) => void;
   locationSearchProvider : string;
   setLocationSearchProvider: (locationSearchProvider: string) => void;
+  thumbnailOpacity: number;
+  setThumbnailOpacity: (opacity: number) => void;
   stacEndpoint: string;
   setStacEndpoint: (url: string) => void;
   baseMapId: BaseMapId;

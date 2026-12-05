@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { customDateRange } from '../src/utils/PartialDates.ts';
-import { buildStacSearchUrl } from '../src/utils/StacSearchUrl.ts';
+import { buildStacSearchUrl, formatStacSearchUrlForCopy } from '../src/utils/StacSearchUrl.ts';
 import { isCollectionSelected, toggleCollectionSelection } from '../src/utils/CollectionSelection.ts';
 import type { STACCollection } from '../src/types.ts';
 
@@ -9,6 +9,19 @@ process.env.TZ = 'UTC';
 
 const spatialFilter = 'S_INTERSECTS(geometry, POINT(-75 45))';
 const datetime = customDateRange('2005', '2006');
+
+test('copied URLs are readable while retaining special characters in query values', () => {
+  const filter = "(open_data = TRUE AND aerial-photo:scale = 7000) AND name = 'A&B+C#D%'";
+  const url = `http://localhost${buildStacSearchUrl('/stac', {
+    collections: ['NAPL'], limit: 100, filter, datetime,
+  }, true, true)}`;
+  const copy = formatStacSearchUrlForCopy(url);
+  assert.ok(copy.includes('filter=(open_data = TRUE AND aerial-photo:scale = 7000)'));
+  assert.ok(copy.includes("'A%26B%2BC%23D%25'"));
+  assert.equal(new URL(copy).searchParams.get('filter'), filter);
+  assert.equal(new URL(copy).searchParams.get('datetime'), datetime);
+  assert.equal(formatStacSearchUrlForCopy('http://localhost/stac#section'), 'http://localhost/stac#section');
+});
 
 for (const supportsSearch of [true, false]) {
   test(`uses the same custom date constraints with and without AOI (item search: ${supportsSearch})`, () => {

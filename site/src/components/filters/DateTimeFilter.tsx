@@ -11,6 +11,7 @@ import { formatStacDateAsLocalInput } from "../../utils/DateUtils";
  * @typedef {DateTimeFilterProps}
  */
 interface DateTimeFilterProps {
+    inline?: boolean;
     /** Hide relative date presets. */
     customAndAnytimeOnly?: boolean;
     /**
@@ -42,6 +43,7 @@ interface DateTimeFilterProps {
  * @returns {React.ElementType}
  */
 const DateTimeFilter: React.FC<DateTimeFilterProps> = ({
+    inline = false,
     collectionName, 
     customAndAnytimeOnly,
     filterData, 
@@ -83,9 +85,9 @@ const DateTimeFilter: React.FC<DateTimeFilterProps> = ({
     };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: 1, width: '75vw', maxWidth:566 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: 1, width: inline ? '100%' : '75vw', maxWidth: inline ? '100%' : 566 }}>
 
-        <Box sx={{width: '75vw'}}>
+        <Box sx={{width: inline ? '100%' : '75vw'}}>
             <DatePicker 
                 customAndAnytimeOnly={customAndAnytimeOnly}
                 searchTemporal={searchTemporal}

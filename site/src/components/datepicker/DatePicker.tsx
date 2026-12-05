@@ -1,5 +1,5 @@
 import { Alert, Box, FormControl, FormHelperText, InputLabel, MenuItem, Select, type SelectChangeEvent } from "@mui/material"
-import { useContext, useId } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { AppContext } from "../../AppContext";
 import PartialDateField from "./PartialDateField";
 import { dateRangeError } from "../../utils/PartialDates";
@@ -13,6 +13,8 @@ import { dateRangeError } from "../../utils/PartialDates";
 export interface DatePickerProps {
     /** Hide relative date presets. */
     customAndAnytimeOnly?: boolean;
+    label?: string;
+    customContent?: ReactNode;
     /**
      * The initial date range option.
      *
@@ -70,10 +72,11 @@ const DatePicker: React.FC<DatePickerProps> = ({
     searchTemporal, setSearchTemporal,
     startDate, setStartDate,
     endDate, setEndDate,
-    onChange, customAndAnytimeOnly = false
+    onChange, customAndAnytimeOnly = false, label, customContent
 }) => {
 
     const {t } = useContext(AppContext)!; 
+    const temporalLabel = label ?? t('temporalExtent');
     const helpId = useId();
     const errorId = useId();
     const dateError = searchTemporal === 'custom' ? dateRangeError(startDate, endDate) : undefined;
@@ -109,8 +112,8 @@ const DatePicker: React.FC<DatePickerProps> = ({
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column'}}>
             <FormControl fullWidth size="small" >
-                <InputLabel>{t('temporalExtent')}</InputLabel>
-                <Select value={searchTemporal} label={t('temporalExtent')} onChange={temporalChange}>
+                <InputLabel>{temporalLabel}</InputLabel>
+                <Select value={searchTemporal} label={temporalLabel} onChange={temporalChange}>
                     <MenuItem value="anytime">{t('anytime')}</MenuItem>
                     {!customAndAnytimeOnly && [
                         <MenuItem key="1" value="1">{t('last24Hours')}</MenuItem>,
@@ -125,6 +128,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
 
             {searchTemporal === 'custom' && (
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+                    {customContent}
                     <PartialDateField label={t('startDate')} value={startDate} onChange={startChange}
                         error={!!dateError} describedBy={describedBy} />
                     <PartialDateField label={t('endDate')} value={endDate} onChange={endChange}

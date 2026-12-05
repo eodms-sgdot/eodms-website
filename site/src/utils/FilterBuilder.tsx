@@ -1,7 +1,7 @@
 import type { FilterValue, STACQueryable} from "../types";
 import { createDateRange } from "./DateUtils";
 import { customDateRange, DateSearchError } from "./PartialDates";
-import { buildQueryableFilterClauses, isFilterAllowedByQueryables } from "./QueryableFilterUtils";
+import { buildQueryableFilterClauses, formatCqlPropertyName, isFilterAllowedByQueryables, NumericRangeError } from "./QueryableFilterUtils";
 
 const TEMPORAL_FILTER_FIELDS = new Set(["datetime", "start_datetime", "end_datetime"]);
 
@@ -25,12 +25,13 @@ export const buildFilter = (
         if (!isFilterAllowedByQueryables(filterValue, queryables)) continue;
 
         if (!operation || value === undefined || value === '') continue;
+        const propertyName = formatCqlPropertyName(fieldKey);
 
         if (type === 'duration' && value !== null) {
             if (value !== 'anytime') {
                 const [start, end] = createDateRange(value.toString());
                 if (start && end) {
-                    clauses.push(`${fieldKey} >= TIMESTAMP('${start}') AND ${fieldKey} <= TIMESTAMP('${end}')`);
+                    clauses.push(`${propertyName} >= TIMESTAMP('${start}') AND ${propertyName} <= TIMESTAMP('${end}')`);
                 }
             }
         } else if (type === 'date-range') {
@@ -42,12 +43,29 @@ export const buildFilter = (
             if (range) {
                 const [start, end] = range.split('/');
                 const dateClauses: string[] = [];
-                if (start !== '..') dateClauses.push(`${fieldKey} >= TIMESTAMP('${start}')`);
-                if (end !== '..') dateClauses.push(`${fieldKey} <= TIMESTAMP('${end}')`);
+                if (start !== '..') dateClauses.push(`${propertyName} >= TIMESTAMP('${start}')`);
+                if (end !== '..') dateClauses.push(`${propertyName} <= TIMESTAMP('${end}')`);
                 if (dateClauses.length) clauses.push(dateClauses.join(' AND '));
             }
         }
     }
 
     return clauses.join(' AND ');
+};
+
+export const isQueryableFilterSet = (
+    filter: FilterValue,
+    queryables: Record<string, STACQueryable>,
+): boolean => {
+    if (filter.type === 'duration' && filter.value !== null && filter.value !== undefined &&
+        filter.value !== '' && filter.value !== 'anytime') {
+        const days = Number.parseInt(filter.value.toString(), 10);
+        if (!Number.isFinite(new Date(Date.now() - days * 86400000).getTime())) return false;
+    }
+    try {
+        return Boolean(buildFilter([filter], queryables));
+    } catch (error) {
+        if (error instanceof DateSearchError || error instanceof NumericRangeError) return false;
+        throw error;
+    }
 };

@@ -127,7 +127,9 @@ export function normalizeNaplSelection(selection: NaplOrderSelection, available:
   const rule = available.media_type_options[mediaType];
   const result: NaplOrderSelection = { media_type: mediaType };
   if (rule?.file_formats.length) {
-    result.file_format = rule.file_formats.find(value => value === format) ?? rule.file_formats[0];
+    result.file_format = rule.file_formats.find(value => value === format)
+      ?? rule.file_formats.find(value => value.toUpperCase() === "TIFF")
+      ?? rule.file_formats[0];
   }
   if (rule?.image_resolutions.length) {
     result.image_resolution = rule.image_resolutions.find(value => value === selection.image_resolution) ?? rule.image_resolutions[0];

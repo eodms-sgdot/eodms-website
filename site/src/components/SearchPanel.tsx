@@ -1,12 +1,16 @@
-import React, { useEffect, useState, useContext, useCallback, useMemo, useRef } from 'react';
-import { Box, Typography, Checkbox, FormGroup, Divider, Select, MenuItem, FormControl, InputLabel, CircularProgress, Button, IconButton, Tooltip, Badge, Alert, Snackbar, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import React, { useEffect, useState, useContext, useCallback, useRef } from 'react';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Typography, Checkbox, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Badge, Alert, Snackbar, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
 import type { STACCollection } from '../types'; 
 import type { TranslationKey } from '../i18n';
 import FilterIcon from '@mui/icons-material/FilterAlt';
+import FilterAltSharpIcon from '@mui/icons-material/FilterAltSharp';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import FilterPanel from './filters/FilterPanel';
-import DatePicker from './datepicker/DatePicker';
+import SearchDateSection from './datepicker/SearchDateSection';
+import SearchSortMenu from './SearchSortMenu';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
 import { isTemporalFilterField } from '../utils/FilterBuilder';
@@ -14,9 +18,13 @@ import Blind from './Blind';
 import SearchIcon from '@mui/icons-material/Search';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import CloseIcon from '@mui/icons-material/Close';
 import NaplWelcome from './NaplWelcome';
+import NaplSearchPanel from './NaplSearchPanel';
+import EodmsWelcome from './EodmsWelcome';
 import { getCollectionTags } from '../utils/CollectionTags';
 import { isCollectionSelected, toggleCollectionSelection } from '../utils/CollectionSelection';
+import { formatStacSearchUrlForCopy } from '../utils/StacSearchUrl';
 
 /**
  * Properties for the SearchPanel component.
@@ -65,61 +73,8 @@ export interface SearchPanelProps {
   /** Callback to execute a search */
   executeSearch: () => void;
   getSearchUrl: () => Promise<string>;
+  onClose?: () => void;
 }
-
-const getCollectionDateRange = (collection: STACCollection, t: (key: TranslationKey) => string) => {
-  const intervals = collection.extent?.temporal?.interval;
-  if (!intervals?.length) return null;
-
-  const formatYear = (date: string) => Date.parse(date) > Date.now() ? t('present') : date.slice(0, 4);
-  const ranges = intervals.map(([start, end]) => {
-    if (!start && !end) return `(${t('anytime')})`;
-    return `(${start ? formatYear(start) : '...'} - ${end ? formatYear(end) : t('present')})`;
-  });
-  return ranges.join('; ');
-};
-
-interface CollectionTimelineScale {
-  start: number;
-  end: number;
-  present: number;
-}
-
-const getCollectionTimelineScale = (collections: STACCollection[]): CollectionTimelineScale | null => {
-  const present = Date.now();
-  const intervals = collections.flatMap(collection => collection.extent?.temporal?.interval ?? [])
-    .map(([start, end]) => ({
-      start: start === null ? null : Math.min(Date.parse(start), present),
-      end: end === null ? null : Math.min(Date.parse(end), present),
-    }))
-    .filter(interval =>
-      (interval.start === null || Number.isFinite(interval.start)) &&
-      (interval.end === null || Number.isFinite(interval.end)),
-    );
-  if (intervals.length === 0) return null;
-
-  const starts = intervals.flatMap(({ start }) => start === null ? [] : [start]);
-  const ends = intervals.flatMap(({ end }) => end === null ? [] : [end]);
-  const start = starts.length ? Math.min(...starts) : ends.length ? Math.min(...ends) : present - 365 * 24 * 60 * 60 * 1000;
-  const end = Math.max(start, ...ends, ...(intervals.some(interval => interval.end === null) ? [present] : []));
-  if (end === start && end === present) {
-    return { start: start - 365 * 24 * 60 * 60 * 1000, end, present };
-  }
-  return { start, end: end === start ? start + 365 * 24 * 60 * 60 * 1000 : end, present };
-};
-
-const getCollectionTimelineSegments = (collection: STACCollection, scale: CollectionTimelineScale) => {
-  const duration = scale.end - scale.start;
-  return (collection.extent?.temporal?.interval ?? []).flatMap(([start, end]) => {
-    const startTime = start === null ? scale.start : Math.min(Date.parse(start), scale.present);
-    const endTime = end === null ? scale.present : Math.min(Date.parse(end), scale.present);
-    if (!Number.isFinite(startTime) || !Number.isFinite(endTime)) return [];
-
-    const left = Math.max(0, Math.min(100, ((startTime - scale.start) / duration) * 100));
-    const right = Math.max(left, Math.min(100, ((endTime - scale.start) / duration) * 100));
-    return [{ left, width: Math.max(0.5, right - left) }];
-  });
-};
 
 /**
  * Sidebar component that fetches available STAC collections and provides 
@@ -130,14 +85,15 @@ const getCollectionTimelineSegments = (collection: STACCollection, scale: Collec
 export default function SearchPanel({ 
   stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, setSelectedCollections, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortby, setSortby, executeSearch, getSearchUrl
+  supportsSorting, sortby, setSortby, executeSearch, getSearchUrl, onClose
 }: SearchPanelProps) {
   
   const [collections, setCollections] = useState<STACCollection[]>([]);
-  const timelineScale = useMemo(() => getCollectionTimelineScale(collections), [collections]);
   const [loading, setLoading] = useState(false);
   const [copying, setCopying] = useState(false);
   const [collectionInfoId, setCollectionInfoId] = useState<string | null>(null);
+  const [collectionsOpen, setCollectionsOpen] = useState(true);
+  const [inlineFilterCollectionId, setInlineFilterCollectionId] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
   const [collectionsError, setCollectionsError] = useState<{ key: TranslationKey; status?: number } | null>(null);
   const {
@@ -164,14 +120,14 @@ export default function SearchPanel({
    * Function that counts the currently applied filters
    * @returns The number of currently applied filters
    */
-  const countFilters = useCallback(():number => {
+  const countFilters = useCallback((collectionName?: string):number => {
     let count = 0;
 
     if (filters) {
       Object.keys(filters)
-        .filter(collectionName => !fixedCollectionId || collectionName === fixedCollectionId)
-        .forEach((collectionName) => {
-          filters[collectionName].forEach((filterValue) => {
+        .filter(name => collectionName ? name === collectionName : !fixedCollectionId || name === fixedCollectionId)
+        .forEach((name) => {
+          filters[name].forEach((filterValue) => {
               if(filterValue.operation && filterValue.value !== undefined && filterValue.value !== '' && !isTemporalFilterField(filterValue.fieldKey)) {
                 count = count + 1;
               }
@@ -257,22 +213,31 @@ export default function SearchPanel({
     localStorage.removeItem(fields.filters);
   }, []);
 
+  const clearCollectionFilters = useCallback((collectionName: string) => {
+    const updatedFilters = { ...filters };
+    delete updatedFilters[collectionName];
+    setFilters(updatedFilters);
+    if (Object.keys(updatedFilters).length === 0) localStorage.removeItem(fields.filters);
+  }, [filters, setFilters]);
+
   /**
    * Function that clears the selected collections
    * and the filters
    */
   const clearCollections = (() => {
+    setInlineFilterCollectionId(null);
     setSelectedCollections([])
     clearFilters();
   });
 
   /**
    * Function that handles checking/unchecking a collection
-   * It adds/removes it from the selectedCollections list
-   * & clears its filters if it's being unchecked
+   * It adds/removes it from the selectedCollections list and clears filters
+   * when multiple collections are selected.
    * @param collection The checked/unchecked collection
    */
   const toggleCollection = ((collection: STACCollection) => {
+    setInlineFilterCollectionId(null);
     // Without item-search only one collection can be queried, so selecting replaces the selection.
     if(!supportsSearch && !isCollectionSelected(selectedCollections, collection)) {
       setFilters({ [collection.id]: [] });
@@ -280,62 +245,58 @@ export default function SearchPanel({
       return;
     }
 
-    if(isCollectionSelected(selectedCollections, collection)) {
+    const updatedSelection = toggleCollectionSelection(selectedCollections, collection, supportsSearch);
+
+    if (updatedSelection.length > 1) {
+      clearFilters();
+    } else if(isCollectionSelected(selectedCollections, collection)) {
       const updated = {...filters};
       delete updated[collection.id];
       setFilters(updated);
-      countFilters();
     } else {
       const updated = {...filters};
       updated[collection.id] = [];
       setFilters(updated);
-      countFilters();
     }
 
-    setSelectedCollections(prev => toggleCollectionSelection(prev, collection, supportsSearch))
+    setSelectedCollections(updatedSelection);
   });
 
+  if (showNaplCollectionToggle && fixedCollectionId) {
+    return <NaplSearchPanel
+      collectionId={fixedCollectionId}
+      selectedCollections={selectedCollections}
+      loading={loading}
+      collectionsError={collectionsError ? `${t(collectionsError.key)}${collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}` : null}
+      naplOpenData={naplOpenData}
+      onNaplOpenDataChange={onNaplOpenDataChange}
+      filterCount={countFilters(fixedCollectionId)}
+      clearFilters={() => clearCollectionFilters(fixedCollectionId)}
+      searchTemporal={searchTemporal}
+      setSearchTemporal={setSearchTemporal}
+      startDate={startDate}
+      setStartDate={setStartDate}
+      endDate={endDate}
+      setEndDate={setEndDate}
+      supportsSorting={supportsSorting}
+      sortby={sortby}
+      setSortby={setSortby}
+      executeSearch={executeSearch}
+      onClose={onClose}
+    />;
+  }
+
   return (
-    <Box sx={{display: "flex", flexDirection: "column", height: "100%" }} data-tour="collections">
-      {fixedCollectionId ? <NaplWelcome /> : <Box
-        sx={{
-          p: 2,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          bgcolor: "primary.main",
-          color: "white",
-        }}
-      >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, p:0 }}>
-          <Typography variant="h6">
-            {t("collections")}
-          </Typography>
-
-          {selectedCollections.length > 0 && (
-            <Tooltip title={t('clearCollectionsHover')}>
-              <Button sx={{color: "white", textTransform: "none", textDecoration: "underline", p:0}} 
-                  onClick={clearCollections}>
-                {t("clear")} ({selectedCollections.length})
-              </Button>
-            </Tooltip>
-          )}
-        </Box>
-
-        <Tooltip title={t("filtersHover")}>
-          <span>
-            <Button
-              onClick={(e) => setFilterButtonEl(e.currentTarget)}
-              sx={{ minWidth: "40px", p: 0, alignSelf: 'center' }}
-              disabled={selectedCollections.length !== 1}
-            >
-              <Badge color="warning" badgeContent={countFilters()}>
-                {<FilterIcon sx={{color: (selectedCollections.length === 1 ? "white" : "grey")}}/>}
-              </Badge>
-            </Button>
-          </span>
-        </Tooltip>
-      </Box>}
+    <Box id="search-panel" sx={{display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative" }} data-tour="collections">
+      {onClose && (
+        <IconButton aria-label={t('closeSearchPanel')} onClick={onClose} size="small"
+          sx={{ position: 'absolute', top: 4, right: 4, zIndex: 2, color: 'common.white', bgcolor: 'rgba(0, 0, 0, 0.5)', '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.7)' } }}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      )}
+      {fixedCollectionId ? <NaplWelcome /> : <>
+        <EodmsWelcome />
+      </>}
 
       {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
@@ -351,94 +312,117 @@ export default function SearchPanel({
         />
       </Blind>
 
+      <Box sx={{
+        display: "flex", flexDirection: "column", flex: "1 1 auto", overflowY: "auto",
+        minHeight: 0, px: 2, py: 2,
+      }}>
+      {!fixedCollectionId && <Accordion expanded={collectionsOpen} onChange={(_, expanded) => setCollectionsOpen(expanded)} disableGutters>
+        <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="eodms-collections-content" id="eodms-collections-header">
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('collections')}</Typography>
+            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              {!collectionsOpen && selectedCollections.length > 0
+                ? selectedCollections.map(collection => collection.title || collection.id).join(', ')
+                : selectedCollections.length}
+            </Typography>
+            {!collectionsOpen && countFilters() > 0 && (
+              <Typography variant="caption" color="text.secondary">{t('filters')}: {countFilters()}</Typography>
+            )}
+          </Box>
+        </AccordionSummary>
+        <AccordionDetails sx={{ pt: 0, px: 1 }}>
+          {selectedCollections.length > 0 && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Tooltip title={t('clearCollectionsHover')}>
+              <Button size="small" onClick={clearCollections} sx={{ textTransform: 'none', textDecoration: 'underline' }}>
+                {t('clear')} ({selectedCollections.length})
+              </Button>
+            </Tooltip>
+          </Box>}
       {loading ? (
-        <CircularProgress size={24} sx={{ my: 2, alignSelf: "center" }} />
-      ) : !fixedCollectionId ? (
-        <Box
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            overflowY: "auto",
-            minHeight: 120,
-            p: 2,
-          }}
-        >
+        <CircularProgress size={24} sx={{ my: 2 }} />
+      ) : (
           <FormGroup>
             {collections.map((c) => {
               const tags = getCollectionTags(c);
-              const dateRange = getCollectionDateRange(c, t);
-              const timelineSegments = timelineScale ? getCollectionTimelineSegments(c, timelineScale) : [];
               const isInfoOpen = collectionInfoId === c.id;
+              const isFilterOpen = inlineFilterCollectionId === c.id;
+              const isSelected = isCollectionSelected(selectedCollections, c);
+              const canFilterCollection = selectedCollections.length === 1 && isSelected;
               const collectionName = c.title || c.id;
               const checkboxId = `collection-checkbox-${encodeURIComponent(c.id)}`;
               return (
                 <Box key={c.id} sx={{ width: '100%' }}>
-                  <Box sx={{ display: 'flex', alignItems: 'flex-start', width: '100%' }}>
+                  <Box sx={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    width: '100%',
+                    px: 0.25,
+                    py: 0.25,
+                    borderLeft: '3px solid',
+                    borderColor: isSelected ? 'primary.main' : 'transparent',
+                    borderRadius: 1,
+                    bgcolor: isSelected ? theme => alpha(theme.palette.primary.main, 0.1) : 'transparent',
+                  }}>
                     <Checkbox
                       id={checkboxId}
                       size="small"
-                      checked={isCollectionSelected(selectedCollections, c)}
+                      checked={isSelected}
                       onChange={() => toggleCollection(c)}
-                      sx={{ pt: '2px', mr: 1 }}
+                      sx={{ p: 0, width: 24, height: 24, mr: 0.5, flexShrink: 0 }}
                     />
-                    <Box sx={{ flex: '1 1 auto', minWidth: 0, py: 0.25 }}>
-                      <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-                        <Typography component="label" htmlFor={checkboxId} variant="body2" sx={{ minWidth: 0 }}>
-                          {collectionName}
-                        </Typography>
-                      </Box>
-                      {(timelineSegments.length > 0 || dateRange || tags.length > 0 || c.description) && (
-                        <Box sx={{ mt: 0.35, mb: 0.25 }}>
-                          {timelineSegments.length > 0 && (
-                            <Box component="label" htmlFor={checkboxId} sx={{ display: 'block' }}>
-                              <Box
-                                role="img"
-                                aria-label={`${c.title || c.id}: ${dateRange}`}
-                                sx={{ position: 'relative', height: 7, borderRadius: 1, bgcolor: 'action.hover', overflow: 'hidden', pointerEvents: 'none' }}
-                              >
-                                {timelineSegments.map((segment, index) => (
-                                  <Box
-                                    key={`${c.id}-temporal-segment-${index}`}
-                                    sx={{
-                                      position: 'absolute',
-                                      left: `${segment.left}%`,
-                                      width: `${segment.width}%`,
-                                      top: 0,
-                                      bottom: 0,
-                                      backgroundImage: 'repeating-linear-gradient(135deg, rgba(96,125,139,0.85) 0px, rgba(96,125,139,0.85) 2px, transparent 2px, transparent 5px)',
-                                    }}
-                                  />
-                                ))}
-                              </Box>
+                    <Box sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
+                      <Typography component="label" htmlFor={checkboxId} variant="body2"
+                        sx={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere',
+                          fontSize: theme => `calc(${theme.typography.body2.fontSize} - 2pt)`, fontWeight: isSelected ? 600 : 400 }}>
+                        {collectionName}
+                      </Typography>
+                      {(tags.length > 0 || c.description || c.extent?.temporal?.interval?.length) && (
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px', minWidth: 0, maxWidth: '100%' }}>
+                          {tags.length > 0 && (
+                            <Box component="label" htmlFor={checkboxId} sx={{ display: 'flex', flexWrap: 'wrap', gap: '2px' }}>
+                              {tags.map(tag => (
+                                <Chip key={tag} component="span" size="small" variant="outlined"
+                                  label={tag === 'ceosArd' ? 'CEOS-ARD' : tag === 'sar' ? 'SAR' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
+                                  color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : tag === 'optical' ? 'success' : 'default'}
+                                  sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', '& .MuiChip-label': { px: 0.75 } }} />
+                              ))}
                             </Box>
                           )}
-                          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 0.5, rowGap: 0.5, mt: 0.25 }}>
-                            <Box component="label" htmlFor={checkboxId} sx={{ display: 'flex', flex: '1 1 auto', minWidth: 0, alignItems: 'center', columnGap: 1 }}>
-                              {dateRange && <Typography variant="caption" sx={{ lineHeight: 1.2, color: 'text.disabled' }}>{dateRange}</Typography>}
-                              {tags.length > 0 && (
-                                <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 0.5, ml: 'auto' }}>
-                                  {tags.map(tag => (
-                                    <Chip key={tag} component="span" size="small" variant="outlined"
-                                      label={tag === 'ceosArd' ? 'CEOS-ARD' : tag === 'sar' ? 'SAR' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
-                                      color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : tag === 'optical' ? 'success' : 'default'}
-                                      sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', '& .MuiChip-label': { px: 0.75 } }} />
-                                  ))}
-                                </Box>
-                              )}
-                            </Box>
-                            {c.description && (
+                          {c.description && (
+                            <IconButton
+                              size="small"
+                              aria-label={`${t(isInfoOpen ? 'hideDetails' : 'showDetails')}: ${collectionName}`}
+                              aria-expanded={isInfoOpen}
+                              aria-controls={`collection-description-${encodeURIComponent(c.id)}`}
+                              onClick={() => {
+                                setInlineFilterCollectionId(null);
+                                setCollectionInfoId(isInfoOpen ? null : c.id);
+                              }}
+                              sx={{ flexShrink: 0, width: 18, height: 24, p: 0, alignItems: 'center' }}
+                            >
+                              <InfoOutlinedIcon viewBox="0 0 32 32" sx={{ fontSize: 14, '& path': { transform: 'scale(1.333333)' } }} />
+                            </IconButton>
+                          )}
+                          <Tooltip title={t('filtersHover')}>
+                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', lineHeight: 0 }}>
                               <IconButton
                                 size="small"
-                                aria-label={`${t(isInfoOpen ? 'hideDetails' : 'showDetails')}: ${collectionName}`}
-                                aria-expanded={isInfoOpen}
-                                aria-controls={`collection-description-${encodeURIComponent(c.id)}`}
-                                onClick={() => setCollectionInfoId(isInfoOpen ? null : c.id)}
-                                sx={{ flexShrink: 0, width: 18, height: 18, p: 0 }}
+                                aria-label={`${t('filtersHover')}: ${collectionName}`}
+                                aria-expanded={isFilterOpen}
+                                aria-controls={`collection-filters-${encodeURIComponent(c.id)}`}
+                                disabled={!canFilterCollection}
+                                onClick={() => {
+                                  setCollectionInfoId(null);
+                                  setInlineFilterCollectionId(isFilterOpen ? null : c.id);
+                                }}
+                                sx={{ flexShrink: 0, width: 18, height: 24, p: 0, alignItems: 'center' }}
                               >
-                                <InfoOutlinedIcon sx={{ fontSize: 14 }} />
+                                <Badge color="warning" badgeContent={countFilters(c.id)} sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0 }}>
+                                  <FilterAltSharpIcon viewBox="0 0 32 32" sx={{ fontSize: 14, '& path': { transform: 'scale(1.333333)' } }} />
+                                </Badge>
                               </IconButton>
-                            )}
-                          </Box>
+                            </Box>
+                          </Tooltip>
                         </Box>
                       )}
                     </Box>
@@ -446,34 +430,92 @@ export default function SearchPanel({
                   {isInfoOpen && c.description && (
                     <Box
                       id={`collection-description-${encodeURIComponent(c.id)}`}
-                      sx={{ ml: 5.5, mt: 0.25, mb: 0.5, p: 1, borderRadius: 1, bgcolor: 'action.hover' }}
+                      sx={{ ml: 1, mt: 0.25, mb: 0.5, p: 1, borderRadius: 1, bgcolor: 'action.hover' }}
                     >
                       <Typography variant="caption" color="text.secondary">
                         {c.description}
                       </Typography>
                     </Box>
                   )}
+                  {isFilterOpen && canFilterCollection && (
+                    <Box
+                      id={`collection-filters-${encodeURIComponent(c.id)}`}
+                      sx={{ ml: 1, mt: 1, mb: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}
+                    >
+                      <FilterPanel
+                        inline
+                        selectedCollections={selectedCollections}
+                        customAndAnytimeOnly={showNaplCollectionToggle}
+                        countFilters={() => countFilters(c.id)}
+                        clearFilters={() => clearCollectionFilters(c.id)}
+                        onClose={() => setInlineFilterCollectionId(null)}
+                      />
+                    </Box>
+                  )}
                 </Box>
               );
             })}
           </FormGroup>
+      )}
+        </AccordionDetails>
+      </Accordion>}
+        <Box sx={{ mt: 1 }}>
+          <SearchDateSection selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
+            searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
+            startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
         </Box>
-      ) : null}
+      </Box>
 
-      <Divider />
+      <Divider sx={{ borderColor: 'divider', borderBottomWidth: 2 }} />
       {showNaplCollectionToggle && (
         <Typography variant="body2" sx={{ mx: 2, mt: 1.5 }}>
           {t('naplSearchInstructions')}
         </Typography>
       )}
       {fixedCollectionId && (
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 2, pt: 1 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 1, gap: 1.5 }}>
+          {showNaplCollectionToggle && (
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={naplOpenData}
+              onChange={(_, openData: boolean | null) => {
+                if (openData !== null) onNaplOpenDataChange(openData);
+              }}
+              aria-label={t('naplCollectionMode')}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
+              }}
+            >
+              <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+                {t('naplOpenCollectionShort')}
+              </ToggleButton>
+              <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+                {t('naplPaidCollectionShort')}
+              </ToggleButton>
+            </ToggleButtonGroup>
+          )}
           <Tooltip title={t("filtersHover")}>
             <span>
               <Button
-                onClick={(e) => setFilterButtonEl(e.currentTarget)}
+                aria-label={t('filtersHover')}
+                aria-expanded={inlineFilterCollectionId === fixedCollectionId}
+                aria-controls={`collection-filters-${encodeURIComponent(fixedCollectionId)}`}
+                onClick={() => setInlineFilterCollectionId(previous => previous === fixedCollectionId ? null : fixedCollectionId)}
                 disabled={loading || selectedCollections.length !== 1}
-                sx={{ minWidth: 40 }}
+                variant="outlined"
+                sx={{
+                  width: 40,
+                  minWidth: 40,
+                  height: 40,
+                  p: 0,
+                  flexShrink: 0,
+                  color: 'text.primary',
+                  borderColor: 'divider',
+                  '&:hover': { borderColor: 'text.secondary', bgcolor: 'action.hover' },
+                }}
               >
                 <Badge color="warning" badgeContent={countFilters()}>
                   <FilterIcon />
@@ -483,27 +525,96 @@ export default function SearchPanel({
           </Tooltip>
         </Box>
       )}
-      {showNaplCollectionToggle && (
-        <ToggleButtonGroup
-          exclusive
-          fullWidth
-          size="small"
-          value={naplOpenData}
-          onChange={(_, openData: boolean | null) => {
-            if (openData !== null) onNaplOpenDataChange(openData);
-          }}
-          aria-label={t('naplCollectionMode')}
-          sx={{ mx: 2, mt: 1.5, width: 'auto' }}
+      {fixedCollectionId && inlineFilterCollectionId === fixedCollectionId &&
+        selectedCollections.length === 1 && selectedCollections[0].id === fixedCollectionId && (
+        <Box
+          id={`collection-filters-${encodeURIComponent(fixedCollectionId)}`}
+          sx={{ mx: 2, mt: 1, mb: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider',
+            overflowY: 'auto', minHeight: 'min(180px, 40vh)', maxHeight: '40vh', flexShrink: 1 }}
         >
-          <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ flex: 1, whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-            {t('naplOpenCollectionShort')}
-          </ToggleButton>
-          <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ flex: 1, whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-            {t('naplPaidCollectionShort')}
-          </ToggleButton>
-        </ToggleButtonGroup>
+          {countFilters(fixedCollectionId) > 0 && (
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <Button size="small" onClick={() => clearCollectionFilters(fixedCollectionId)}
+                aria-label={t('clearFiltersHover')} sx={{ textTransform: 'none' }}>
+                {t('clear')} ({countFilters(fixedCollectionId)})
+              </Button>
+            </Box>
+          )}
+          <FilterPanel
+            inline
+            prioritizeNaplQueryables={showNaplCollectionToggle}
+            selectedCollections={selectedCollections}
+            customAndAnytimeOnly={showNaplCollectionToggle}
+            countFilters={() => countFilters(fixedCollectionId)}
+            clearFilters={() => clearCollectionFilters(fixedCollectionId)}
+            onClose={() => setInlineFilterCollectionId(null)}
+          />
+        </Box>
       )}
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, m: 2 }}>
+      {showNaplCollectionToggle && !fixedCollectionId && (
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 2, mt: 1.5 }}>
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={naplOpenData}
+            onChange={(_, openData: boolean | null) => {
+              if (openData !== null) onNaplOpenDataChange(openData);
+            }}
+            aria-label={t('naplCollectionMode')}
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
+            }}
+          >
+            <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+              {t('naplOpenCollectionShort')}
+            </ToggleButton>
+            <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+              {t('naplPaidCollectionShort')}
+            </ToggleButton>
+          </ToggleButtonGroup>
+          <Tooltip title={t("filtersHover")}>
+            <span>
+              <Button
+                onClick={(e) => setFilterButtonEl(e.currentTarget)}
+                disabled={selectedCollections.length !== 1}
+                variant="outlined"
+                sx={{
+                  width: 40,
+                  minWidth: 40,
+                  height: 40,
+                  p: 0,
+                  flexShrink: 0,
+                  color: 'text.primary',
+                  borderColor: 'divider',
+                  '&:hover': { borderColor: 'text.secondary', bgcolor: 'action.hover' },
+                }}
+              >
+                <Badge color="warning" badgeContent={countFilters()}>
+                  <FilterIcon />
+                </Badge>
+              </Button>
+            </span>
+          </Tooltip>
+        </Box>
+      )}
+      <Box
+        sx={{
+          position: 'relative',
+          zIndex: 1,
+          display: 'flex',
+          alignItems: 'center',
+          flexShrink: 0,
+          gap: 1,
+          px: 2,
+          py: 1.5,
+          bgcolor: 'action.hover',
+          boxShadow: theme => theme.palette.mode === 'dark'
+            ? '0 -4px 10px rgba(0, 0, 0, 0.4)'
+            : '0 -4px 10px rgba(0, 0, 0, 0.14)',
+        }}
+      >
       <Button
         variant="contained"
         startIcon={<SearchIcon />}
@@ -513,6 +624,7 @@ export default function SearchPanel({
       >
         {t("search")}
       </Button>
+      {supportsSorting && <SearchSortMenu sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />}
       {!showNaplCollectionToggle && (
       <Tooltip title={t('copySearchUrl')}>
         <span>
@@ -521,7 +633,7 @@ export default function SearchPanel({
             try {
               const url = await getSearchUrl();
               try {
-                await navigator.clipboard.writeText(url);
+                await navigator.clipboard.writeText(formatStacSearchUrlForCopy(url));
               } catch {
                 throw new Error(t('copySearchUrlFailed'));
               }
@@ -541,32 +653,6 @@ export default function SearchPanel({
       <Snackbar open={!!copyNotice} autoHideDuration={4000} onClose={() => setCopyNotice(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity={copyNotice?.severity} onClose={() => setCopyNotice(null)}>{copyNotice?.message}</Alert>
       </Snackbar>
-
-      <Box sx={{ mt: "auto", display: "flex", flexDirection: "column", gap: 2, p:2 }}>
-        <Box data-tour="time-picker">
-          <DatePicker
-            customAndAnytimeOnly={showNaplCollectionToggle}
-            searchTemporal={searchTemporal}
-            setSearchTemporal={setSearchTemporal}
-            startDate={startDate}
-            setStartDate={setStartDate}
-            endDate={endDate}
-            setEndDate={setEndDate}
-            onChange={() => {}}
-          />
-        </Box>
-
-        {supportsSorting && (
-          <FormControl fullWidth size="small" disabled={selectedCollections.length > 1}>
-            <InputLabel>{t('sortBy')}</InputLabel>
-            <Select value={sortby} label={t('sortBy')} onChange={(e) => setSortby(e.target.value)}>
-              <MenuItem value="">{t('noSort')}</MenuItem>
-              <MenuItem value="-datetime">{t('newestFirst')}</MenuItem>
-              <MenuItem value="+datetime">{t('oldestFirst')}</MenuItem>
-            </Select>
-          </FormControl>
-        )}
-      </Box>
     </Box>
   );
 }

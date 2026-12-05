@@ -5,6 +5,7 @@ import IntegerFilter from "./IntegerFilter";
 import DateTimeFilter from "./DateTimeFilter";
 import NumberFilter from "./NumberFilter";
 import QueryableChoiceFilter from "./QueryableChoiceFilter";
+import NumericBetweenFilter from "./NumericBetweenFilter";
 
 /**
  * The properties required to populate filter fields.
@@ -15,6 +16,8 @@ import QueryableChoiceFilter from "./QueryableChoiceFilter";
 export interface FilterWidgetProps {
     /** Hide relative date presets in date filters. */
     customAndAnytimeOnly?: boolean;
+    /** Render controls at the available inline width. */
+    inline?: boolean;
     /**
      * The name of the collection the filters belongs to.
      *
@@ -60,6 +63,7 @@ export interface FilterWidgetProps {
 const FilterWidget: React.FC<FilterWidgetProps> =({
     collectionName, 
     customAndAnytimeOnly,
+    inline = false,
     filterData, 
     qName, 
     queryable, 
@@ -83,6 +87,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
         if (queryable.enum?.length || queryableType === 'boolean') {
             return (
                 <QueryableChoiceFilter
+                    inline={inline}
                     key={filterValue.id}
                     collectionName={collectionName}
                     filterData={filterValue}
@@ -95,7 +100,19 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
 
             return (
                 <StringFilter
+                    inline={inline}
                     key={queryableKey}
+                    collectionName={collectionName}
+                    filterData={filterValue}
+                    queryable={queryable}
+                    updateFilterHandler={updateFilterHandler}
+                />
+            );
+        } else if ((queryableType === 'number' || queryableType === 'integer') && filterValue.operation === 'between') {
+            return (
+                <NumericBetweenFilter
+                    inline={inline}
+                    key={filterValue.id}
                     collectionName={collectionName}
                     filterData={filterValue}
                     queryable={queryable}
@@ -105,6 +122,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
         } else if (queryableType === 'number') {
             return (
                 <NumberFilter
+                    inline={inline}
                     key={queryableKey}
                     collectionName={collectionName}
                     filterData={filterValue}
@@ -115,6 +133,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
         } else if (queryableType === 'integer') {
             return (
                 <IntegerFilter
+                    inline={inline}
                     key={queryableKey}
                     collectionName={collectionName}
                     filterData={filterValue}
@@ -126,6 +145,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
 
             return (
                 <DateTimeFilter
+                    inline={inline}
                     customAndAnytimeOnly={customAndAnytimeOnly}
                     key={queryableKey}
                     collectionName={collectionName}
@@ -154,8 +174,8 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
                         alignItems: 'left',
                         gap: 0.5,
                         mb: 0.5,
-                        width: '75vw',
-                        maxWidth:576
+                        width: inline ? '100%' : '75vw',
+                        maxWidth: inline ? '100%' : 576
                     }}
                 >
                     {isDateTime && <Typography variant="body2">{fieldTitle}</Typography>}

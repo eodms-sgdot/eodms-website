@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useContext, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useContext, useState, useCallback, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { MapContainer, TileLayer, useMap, GeoJSON, Marker, CircleMarker } from 'react-leaflet';
 import L, { LatLng, type LeafletEvent } from 'leaflet';
 import 'proj4leaflet';
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, GlobalStyles, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, GlobalStyles, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { pointOnFeature } from '@turf/turf';
 import { coordEach } from '@turf/meta';
@@ -16,12 +17,15 @@ import 'leaflet-geosearch/assets/css/leaflet.css';
 import type { STACItem } from '../types'; 
 import { getLatLonCoordsFromGeometry } from '../utils/GeometryUtils';
 import RotatedImageOverlay from 'react-leaflet-rotated-imageoverlay';
+import ThumbnailOverlay from './ThumbnailOverlay';
+import MapActionChip, { type MapActionTargetChange } from './MapActionChip';
 import type { SearchResult } from 'leaflet-geosearch/dist/providers/provider.js';
 import { GeolocatorProvider } from './providers/GeolocatorProvider';
 import { VectorTileLayer } from './layer/VectorTileLayer';
 import { getBaseMapAttribution, type BaseMap } from "../basemaps";
 import GeoJsonAoiImportControl from './GeoJsonAoiImportControl';
 import { AoiImportError, getAoiParts, parseGeoJsonAoi, type AoiGeometry } from '../utils/GeoJsonAoi';
+import { getArcticMaximumResolution } from '../utils/ArcticView';
 
 declare global { interface Window { L: typeof L; } }
 window.L = L;
@@ -75,6 +79,12 @@ interface StacMapProps {
   showLocationSearchBar?: boolean;
   /** Dictionary mapping STAC Item IDs to the URL of their active thumbnail image */
   activeThumbnails?: Record<string, string>;
+  /** Allow manual rotation of map thumbnails in the NAPL experience. */
+  allowThumbnailRotation?: boolean;
+  /** Expose the focused item's map-chip action container. */
+  onMapActionTargetChange?: MapActionTargetChange;
+  /** Controls placed above the map attribution. */
+  mapCornerControls?: ReactNode;
   /** Used to clear the current AOI */
   clearAoiTrigger?: number;
   /** Callback for updating the active AOI */
@@ -213,10 +223,7 @@ function ArcticViewConstraints() {
       // Allow the full tile grid to fit, but keep viewport corners inside LAEA's inverse domain.
       const inverseRadius = 2 * 6371007.180918;
       const gridHalfSize = ARCTIC_GRID_ORIGIN[1];
-      const maximumResolution = Math.min(
-        2 * inverseRadius / Math.hypot(size.x, size.y),
-        2 * Math.sqrt(inverseRadius ** 2 - gridHalfSize ** 2) / Math.max(size.x, size.y)
-      );
+      const maximumResolution = getArcticMaximumResolution(size.x, size.y, gridHalfSize, inverseRadius);
       map.setMinZoom(Math.max(0, ARCTIC_CRS.zoom(1 / maximumResolution)));
     };
     updateMinimumZoom();
@@ -631,12 +638,7 @@ function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsR
  */
 const FOOTPRINT_STAGGER_MS = 35;
 const FOOTPRINT_STAGGER_MAX_MS = 700;
-const itemIdIconCache = new Map<string, L.DivIcon>();
 const EMPTY_SET: ReadonlySet<string> = new Set();
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character]!));
-
 const FootprintStyles = () => {
   const theme = useTheme();
   
@@ -652,7 +654,34 @@ const FootprintStyles = () => {
 
   return (
   <GlobalStyles styles={{
-    '.napl-location-search-map .leaflet-geosearch-bar': { top: 42, marginLeft: 60 },
+    '.leaflet-container, .leaflet-container .leaflet-draw-actions a, .leaflet-container .leaflet-draw-tooltip': { fontFamily: theme.typography.fontFamily },
+    '.stac-location-search-map .leaflet-geosearch-bar': { marginLeft: 60 },
+    '.leaflet-container .leaflet-geosearch-bar input': { fontFamily: theme.typography.fontFamily },
+    ...(theme.palette.mode === 'dark' ? {
+      '.stac-location-search-map .leaflet-geosearch-bar form, .stac-location-search-map .leaflet-geosearch-bar form input, .stac-location-search-map .leaflet-geosearch-bar .results, .stac-location-search-map .leaflet-geosearch-bar button.reset': {
+        backgroundColor: theme.palette.background.paper,
+        color: theme.palette.text.primary,
+      },
+      '.stac-location-search-map .leaflet-geosearch-bar form input::placeholder': {
+        color: theme.palette.text.secondary,
+        opacity: 1,
+      },
+      '.stac-location-search-map .leaflet-geosearch-bar .results.active': {
+        borderColor: theme.palette.divider,
+      },
+      '.stac-location-search-map .leaflet-geosearch-bar .results > .active, .stac-location-search-map .leaflet-geosearch-bar .results > :hover, .stac-location-search-map .leaflet-geosearch-bar button.reset:hover': {
+        backgroundColor: theme.palette.action.hover,
+        borderColor: theme.palette.divider,
+      },
+      '.stac-location-search-map .leaflet-geosearch-bar form:focus-within': {
+        outline: `2px solid ${theme.palette.primary.main}`,
+      },
+    } : {}),
+    '.stac-result-layer-control': { top: 10, zIndex: 1000 },
+    '.stac-location-search-map .stac-result-layer-control': { zIndex: 999 },
+    '@container (max-width: 640px)': {
+      '.stac-location-search-map .stac-result-layer-control': { top: 52 },
+    },
     '@keyframes stacFootprintIn': {
       from: { opacity: 0, transform: 'scale(0.85)' },
       to: { opacity: 1, transform: 'none' },
@@ -664,7 +693,7 @@ const FootprintStyles = () => {
       transition: 'fill-opacity 150ms ease, stroke-opacity 150ms ease, stroke-width 150ms ease',
     },
     '.stac-item-id-chip': { pointerEvents: 'none' },
-    '.stac-item-id-chip span': {
+    '.stac-item-id-chip .stac-item-label': {
       display: 'block',
       width: 'max-content',
       maxWidth: 'min(340px, 70vw)',
@@ -672,9 +701,12 @@ const FootprintStyles = () => {
       borderRadius: '4px',
       border: '2px solid #fff',
       boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
-      font: '700 12px/1.3 "Helvetica Neue", Helvetica, Arial, sans-serif',
+      font: `700 12px/1.3 ${theme.typography.fontFamily}`,
       overflowWrap: 'anywhere',
     },
+    '.stac-map-action-chip': { display: 'flex', alignItems: 'center', gap: 4, width: 'max-content !important' },
+    '.stac-map-actions': { pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 4 },
+    '.stac-map-primary-actions:empty, .stac-map-extra-actions:empty': { display: 'none' },
     '@keyframes stacSearchPulse': {
       from: { transform: 'scale(1)', opacity: 0.8 },
       to: { transform: 'scale(2.2)', opacity: 0 },
@@ -693,7 +725,7 @@ const FootprintStyles = () => {
       borderRadius: 13,
       color: '#fff',
       whiteSpace: 'nowrap',
-      font: '600 13px/1 "Helvetica Neue", Helvetica, Arial, sans-serif',
+      font: `600 13px/1 ${theme.typography.fontFamily}`,
       boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
       transformOrigin: 'left center',
       animation: 'stacFootprintIn 200ms ease-out both',
@@ -805,7 +837,7 @@ const FootprintStyles = () => {
       borderRadius: 8,
       backgroundColor: '#d32f2f',
       color: '#fff',
-      font: '700 10px/16px "Helvetica Neue", Helvetica, Arial, sans-serif',
+      font: `700 10px/16px ${theme.typography.fontFamily}`,
       textAlign: 'center',
       pointerEvents: 'none',
       zIndex: 1,
@@ -845,22 +877,49 @@ const FootprintStyles = () => {
   );
 };
 
+function MapCornerControls({ children }: { children: ReactNode }) {
+  const map = useMap();
+  const [container] = useState(() => {
+    const element = L.DomUtil.create('div');
+    L.DomEvent.disableClickPropagation(element);
+    L.DomEvent.disableScrollPropagation(element);
+    return element;
+  });
+
+  useEffect(() => {
+    const control = new L.Control({ position: 'bottomright' });
+    control.onAdd = () => container;
+    control.addTo(map);
+    return () => { control.remove(); };
+  }, [container, map]);
+
+  return createPortal(children, container);
+}
+
 export default function StacMap(props: StacMapProps) {
   const { baseMapLayer } = useContext(AppContext)!;
   const previousViewRequestRef = useRef<MapViewRequest | null>(null);
+  const [thumbnailRotations] = useState(() => new Map<string, number>());
+  useEffect(() => {
+    for (const id of thumbnailRotations.keys()) {
+      if (!props.activeThumbnails?.[id]) thumbnailRotations.delete(id);
+    }
+  }, [props.activeThumbnails, thumbnailRotations]);
   // Leaflet layers and controls belong to one map and must not survive a CRS change.
-  return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} />;
+  return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} thumbnailRotations={thumbnailRotations} />;
 }
 
-function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, activeThumbnails = {}, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef }: StacMapProps & {
+function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations }: StacMapProps & {
   previousViewRequestRef: React.RefObject<MapViewRequest | null>;
+  thumbnailRotations: Map<string, number>;
 }) {
   const theme = useTheme();
   const brandColor = theme.palette.primary.main;
   const highlightColor = getHighlightColor(theme.palette.mode);
   const drawnItemsRef = useRef<L.FeatureGroup>(new L.FeatureGroup());
   const resultLayerControlRef = useRef<HTMLDivElement>(null);
-  const { language, locationSearchProvider, baseMapLayer, t } = useContext(AppContext)!; 
+  const { language, locationSearchProvider, baseMapLayer, thumbnailOpacity, t } = useContext(AppContext)!;
+  const thumbnailOverlayOptions = useMemo(() => ({ zIndex: 1000, opacity: thumbnailOpacity / 100 }), [thumbnailOpacity]);
   const [resultLayer, setResultLayer] = useState<ResultLayer>('footprints');
   const userSelectedResultLayer = useRef(false);
   const handleDensityChange = useCallback((isDense: boolean) => {
@@ -926,8 +985,8 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       maxBoundsViscosity={baseMapLayer?.type === "wmts" ? 1 : 0}
       zoomAnimation={false}
       crs={baseMapLayer?.type === "wmts" ? ARCTIC_CRS : L.CRS.EPSG3857}
-      className={showLocationSearchBar ? 'napl-location-search-map' : undefined}
-      style={{ height: '100%', width: '100%' }}
+      className={showLocationSearchBar ? 'stac-location-search-map' : undefined}
+      style={{ height: '100%', width: '100%', containerType: showLocationSearchBar ? 'inline-size' : undefined }}
       data-tour="map"
     >
       <ArcticViewConstraints />
@@ -951,8 +1010,9 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} focusCanada={focusCanada} previousRequestRef={previousViewRequestRef} />
       <FootprintDensityController items={searchResults} onDensityChange={handleDensityChange} />
       <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
+      {mapCornerControls && <MapCornerControls>{mapCornerControls}</MapCornerControls>}
 
-      <div ref={resultLayerControlRef} className="stac-result-layer-control" style={{ position: 'absolute', top: 10, right: 10, zIndex: 1000 }}>
+      <div ref={resultLayerControlRef} className="stac-result-layer-control" style={{ position: 'absolute', right: 10 }}>
         <ToggleButtonGroup
           exclusive
           size="small"
@@ -972,8 +1032,12 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
             '& .MuiToggleButton-root.Mui-selected': { color: 'primary.main', bgcolor: 'action.selected' },
           }}
         >
-          <ToggleButton value="points" aria-label={t('resultPoints')}>{t('resultPoints')}</ToggleButton>
-          <ToggleButton value="footprints" aria-label={t('resultFootprints')}>{t('resultFootprints')}</ToggleButton>
+          <Tooltip describeChild title={t('resultPointsTooltip').replace('{count}', String(DENSE_FOOTPRINT_THRESHOLD))}>
+            <ToggleButton value="points" aria-label={t('resultPoints')}>{t('resultPoints')}</ToggleButton>
+          </Tooltip>
+          <Tooltip describeChild title={t('resultFootprintsTooltip').replace('{count}', String(DENSE_FOOTPRINT_THRESHOLD))}>
+            <ToggleButton value="footprints" aria-label={t('resultFootprints')}>{t('resultFootprints')}</ToggleButton>
+          </Tooltip>
         </ToggleButtonGroup>
       </div>
 
@@ -1062,25 +1126,14 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       {focusedItem && (() => {
         const item = searchResults.find(result => result.id === focusedItem);
         if (!item?.geometry) return null;
+        if (allowThumbnailRotation && activeThumbnails[item.id] && getLatLonCoordsFromGeometry(item.geometry).length >= 4) return null;
         const position = getRepresentativePosition(item);
         if (!position) return null;
 
         const orderKey = item.properties?.order_key;
         const label = orderKey === null || orderKey === undefined ? item.id : String(orderKey);
-        const iconKey = `${label}|${brandColor}|${theme.palette.getContrastText(brandColor)}`;
-        let icon = itemIdIconCache.get(iconKey);
-        if (!icon) {
-          const safeLabel = escapeHtml(label);
-          icon = L.divIcon({
-            className: 'stac-item-id-chip',
-            html: `<span title="${safeLabel}" style="background:${brandColor};color:${theme.palette.getContrastText(brandColor)}">${safeLabel}</span>`,
-            iconSize: [Math.min(340, Math.max(72, label.length * 7 + 20)), 32],
-            iconAnchor: [-8, 16],
-          });
-          itemIdIconCache.set(iconKey, icon);
-        }
-
-        return <Marker key={`focused-item-${item.id}`} position={position} icon={icon} interactive={false} zIndexOffset={1000} />;
+        return <MapActionChip key={`focused-item-${item.id}-${label}-${theme.palette.mode}-${brandColor}`} id={item.id} label={label}
+          position={position} onTargetChange={onMapActionTargetChange} />;
       })()}
 
       {Object.entries(activeThumbnails).map(([id, url]) => {
@@ -1089,14 +1142,27 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
 
         const coords = getLatLonCoordsFromGeometry(item.geometry);
         
-        if(coords) {
+        if (coords.length >= 4) {
+          const topLeft = new LatLng(coords[0][0], coords[0][1]);
+          const bottomLeft = new LatLng(coords[1][0], coords[1][1]);
+          const topRight = new LatLng(coords[3][0], coords[3][1]);
+          if (allowThumbnailRotation) {
+            const position = getRepresentativePosition(item);
+            if (!position) return null;
+            const orderKey = item.properties?.order_key;
+            const itemLabel = orderKey === null || orderKey === undefined ? id : String(orderKey);
+            return <ThumbnailOverlay key={id} id={id} itemLabel={itemLabel} position={position} url={url} topLeft={topLeft} bottomLeft={bottomLeft}
+              topRight={topRight} rotations={thumbnailRotations} options={thumbnailOverlayOptions}
+              onMapActionTargetChange={id === focusedItem ? onMapActionTargetChange : undefined} />;
+          }
           return (
             <RotatedImageOverlay
+              key={id}
               imgSrc={url}
-              bottomleft={new LatLng(coords[1][0], coords[1][1])}
-              topleft={new LatLng(coords[0][0], coords[0][1])}
-              topright={new LatLng(coords[3][0], coords[3][1])}
-              options={{ zIndex: 1000, opacity: 0.9 }}
+              bottomleft={bottomLeft}
+              topleft={topLeft}
+              topright={topRight}
+              options={thumbnailOverlayOptions}
             />
           );
         }

@@ -13,6 +13,7 @@ import {
   MenuItem,
   Tooltip,
   FormControl,
+  Slider,
 } from "@mui/material";
 import { AppContext } from "../AppContext";
 import Brightness4Icon from "@mui/icons-material/Brightness4";
@@ -35,6 +36,8 @@ export default function PreferencesPanel({
     setDisplayMode,
     locationSearchProvider,
     setLocationSearchProvider,
+    thumbnailOpacity,
+    setThumbnailOpacity,
     language,
     setLanguage,
     baseMapId,
@@ -82,6 +85,25 @@ export default function PreferencesPanel({
                       <></>
                     )}
                   </Select>
+                </Box>
+              </TableCell>
+            </TableRow>
+            <TableRow>
+              <TableCell sx={{ p: 1 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                  <Typography id="thumbnail-opacity-label" color="text.secondary">{t("thumbnailOpacity")}</Typography>
+                  <Slider
+                    aria-labelledby="thumbnail-opacity-label"
+                    getAriaValueText={(value) => `${value}%`}
+                    min={0}
+                    max={100}
+                    value={thumbnailOpacity}
+                    onChange={(_, value) => {
+                      if (typeof value === "number") setThumbnailOpacity(value);
+                    }}
+                    sx={{ flex: 1, minWidth: 80 }}
+                  />
+                  <Typography aria-hidden="true" sx={{ minWidth: 40, textAlign: "right" }}>{thumbnailOpacity}%</Typography>
                 </Box>
               </TableCell>
             </TableRow>

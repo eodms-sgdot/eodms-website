@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppContext } from "../../AppContext";
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, CircularProgress, Divider, IconButton, Link, TextField, Tooltip, Typography } from "@mui/material";
 import CloseIcon from '@mui/icons-material/Close';
@@ -7,8 +7,20 @@ import type { FilterValue, STACCollection, STACQueryable} from "../../types";
 import FilterWidget from "./FilterWidget";
 import QueryableChoiceFilter from "./QueryableChoiceFilter";
 import { getQueryables } from "../../services/StacService";
-import { isTemporalFilterField } from "../../utils/FilterBuilder";
-import { NAPL_THUMBNAIL_FILTER_FIELD, hasGeometryValidityQueryable, hasNaplOrderKeyQueryable } from "../../utils/QueryableFilterUtils";
+import { isQueryableFilterSet, isTemporalFilterField } from "../../utils/FilterBuilder";
+import { buildNaplThumbnailAvailableFilter, NAPL_THUMBNAIL_FILTER_FIELD, hasNaplOrderKeyQueryable } from "../../utils/QueryableFilterUtils";
+
+function FilterSetIndicator({ active, label, inline, children }: { active: boolean; label: string; inline: boolean; children: ReactNode }) {
+    return (
+        <Box sx={{ position: 'relative', width: inline ? '100%' : '75vw', maxWidth: inline ? '100%' : 566 }}>
+            {children}
+            {active && <Box component="span" role="img" aria-label={label}
+                sx={{ position: 'absolute', top: 0, right: 0, width: 9, height: 9, borderRadius: '50%',
+                    bgcolor: 'primary.main', boxShadow: theme => `0 0 0 2px ${theme.palette.background.paper}`,
+                    pointerEvents: 'none' }} />}
+        </Box>
+    );
+}
 
 /**
  * The properties required to populate the filters panel.
@@ -19,6 +31,10 @@ import { NAPL_THUMBNAIL_FILTER_FIELD, hasGeometryValidityQueryable, hasNaplOrder
 export interface FilterPanelProps {
     /** Hide relative date presets in date filters. */
     customAndAnytimeOnly?: boolean;
+    /** Use compact widths and natural height inside the collections list. */
+    inline?: boolean;
+    /** Put commonly used NAPL fields first. */
+    prioritizeNaplQueryables?: boolean;
     /**
      * The currently selected collections.
      *
@@ -52,6 +68,8 @@ export interface FilterPanelProps {
 const FilterPanel: React.FC<FilterPanelProps> = ({
         selectedCollections, 
         customAndAnytimeOnly,
+        inline = false,
+        prioritizeNaplQueryables = false,
         countFilters, 
         clearFilters,
         onClose}) => {
@@ -154,8 +172,21 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
     }, [stacEndpoint, authToken, getValidAuthToken, selectedCollections]);
 
     return (
-        <Box sx={{width: '100%', height: '100%', overflowY: 'auto', p: 1}}>
-            <Box sx={{ display: 'flex', flexDirection: 'row', gap: 2, overflow: 'hidden' }}>
+        <Box
+            sx={{
+                width: '100%',
+                height: inline ? 'auto' : '100%',
+                overflowY: inline ? 'visible' : 'auto',
+                p: inline ? 0 : 1,
+                position: 'relative',
+                ...(inline ? {
+                    '& .MuiInputBase-input, & .MuiSelect-select, & .MuiInputLabel-root, & .MuiTypography-root': {
+                        fontSize: '0.875rem',
+                    },
+                } : {}),
+            }}
+        >
+            {!inline && <Box sx={{ display: 'flex', flexDirection: 'row', gap: 2, overflow: 'hidden' }}>
                 <Typography variant="h6" color="primary" >{t('filters')}</Typography>
                 {countFilters() > 0 &&
                     <Tooltip title={t('clearFiltersHover')}>
@@ -172,9 +203,9 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                     onClick={onClose}> 
                     <CloseIcon />
                 </IconButton>
-            </Box>
-            {loading ? <Box  sx={{width:'75vw', maxWidth: 576, alignItems: 'center'}}><CircularProgress /></Box> : (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, overflow: 'hidden' }}>
+            </Box>}
+            {loading ? <Box sx={{ width: inline ? '100%' : '75vw', maxWidth: inline ? '100%' : 576, alignItems: 'center' }}><CircularProgress /></Box> : (
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, overflow: inline ? 'visible' : 'hidden' }}>
                     {
                         [...queryablesMap.entries()].map(([collectionName, queryables]) => (
                                 <Accordion 
@@ -182,17 +213,21 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                 defaultExpanded={selectedCollections.length === 1}
                                 disableGutters
                                 elevation={0}
-                                sx={{
-                                    border: '1px solid',
-                                    borderColor: 'divider',
-                                    borderRadius: 1,
-                                    overflow: 'hidden', 
-                                }}
+                                sx={inline
+                                    ? { border: 0, boxShadow: 'none', '&:before': { display: 'none' } }
+                                    : {
+                                        border: '1px solid',
+                                        borderColor: 'divider',
+                                        borderRadius: 1,
+                                        overflow: 'hidden',
+                                    }}
                             >
-                                <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ border: '1px solid', borderColor: 'divider' }}>
-                                    <Typography sx={{fontSize: 'large'}}>{collectionName}</Typography>
-                                </AccordionSummary>
-                                <AccordionDetails>
+                                {!inline && (
+                                    <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ border: '1px solid', borderColor: 'divider' }}>
+                                        <Typography sx={{fontSize: 'large'}}>{collectionName}</Typography>
+                                    </AccordionSummary>
+                                )}
+                                <AccordionDetails sx={inline ? { p: 0 } : undefined}>
                                     <Box key={collectionName} sx={{ mb: 1 }}>
                                     {(() => {
                                         const isNapl = collectionName === 'NAPL';
@@ -201,6 +236,14 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                             !(isNapl && qName === 'geometry_valid') &&
                                             (qName === 'geometry_valid' || queryable.type !== 'geometry-any')
                                         );
+                                        if (isNapl && prioritizeNaplQueryables) {
+                                            const priority = ['roll_number', 'photo_number'];
+                                            const rank = (name: string) => {
+                                                const index = priority.indexOf(name);
+                                                return index < 0 ? priority.length : index;
+                                            };
+                                            queryableEntries.sort(([first], [second]) => rank(first) - rank(second));
+                                        }
 
                                         return queryableEntries.length === 0 ? (
                                             <Typography sx={{fontSize: 'small'}}>{t('noFilters')}</Typography>
@@ -209,49 +252,50 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                                 !queryable ? (
                                                     <Typography key={`${collectionName}-queryable-${qName}`} sx={{fontSize:'small'}}>{t('noFilters')}</Typography>
                                                 ) : qName === 'geometry_valid' ? (
-                                                    <Box key={`${collectionName}-queryable-${qName}`} sx={{ mt: 0.5, mb: 0.5, width: '75vw', maxWidth: 576 }}>
-                                                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                                                            <Box sx={{ width: '25vw', maxWidth: 182, flexShrink: 0 }} />
+                                                    <Box key={`${collectionName}-queryable-${qName}`} sx={{ mt: 0.5, mb: 0.5, width: inline ? '100%' : '75vw', maxWidth: inline ? '100%' : 576 }}>
+                                                        <Box sx={{ display: 'flex', flexDirection: inline ? 'column' : 'row', alignItems: 'center', gap: 1 }}>
+                                                            {!inline && <Box sx={{ width: '25vw', maxWidth: 182, flexShrink: 0 }} />}
                                                         <TextField
                                                             disabled
                                                             size="small"
                                                             label={queryable.title || qName}
                                                             value={t('trueValue')}
-                                                            sx={{ width: '50vw', maxWidth: 374 }}
+                                                            sx={{ width: inline ? '100%' : '50vw', maxWidth: inline ? '100%' : 374 }}
                                                         />
                                                         </Box>
                                                     </Box>
                                                 ) : (
-                                                    <FilterWidget
-                                                        customAndAnytimeOnly={customAndAnytimeOnly}
+                                                    <FilterSetIndicator
                                                         key={`${collectionName}-queryable-${qName}-${(valuesMap.get(collectionName)?.get(qName) ?? []).length}`}
-                                                        collectionName={collectionName}
-                                                        filterData={valuesMap.get(collectionName)?.get(qName) ?? [{ id: `${qName}-0`, fieldKey: qName }]} 
-                                                        qName={qName}
-                                                        queryable={queryable}
-                                                        updateFilterHandler={updateFilters}
-                                                    />
+                                                        active={(valuesMap.get(collectionName)?.get(qName) ?? []).some(filter => isQueryableFilterSet(filter, queryables))}
+                                                        label={`${t('filterSet')}: ${queryable.title || qName}`}
+                                                        inline={inline}
+                                                    >
+                                                        <FilterWidget
+                                                            inline={inline}
+                                                            customAndAnytimeOnly={customAndAnytimeOnly}
+                                                            collectionName={collectionName}
+                                                            filterData={valuesMap.get(collectionName)?.get(qName) ?? [{ id: `${qName}-0`, fieldKey: qName }]}
+                                                            qName={qName}
+                                                            queryable={queryable}
+                                                            updateFilterHandler={updateFilters}
+                                                        />
+                                                    </FilterSetIndicator>
                                                 )
                                             )
                                         );
                                     })()}
-                                    {collectionName === 'NAPL' && (
+                                    {collectionName === 'NAPL' && hasNaplOrderKeyQueryable(queryables) && (
                                         <>
                                             <Divider sx={{ my: 2 }} />
                                             <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('naplSpecialFilters')}</Typography>
-                                            {hasGeometryValidityQueryable(queryables) && (
-                                                <Box sx={{ mt: 0.5, mb: 1, width: '75vw', maxWidth: 576 }}>
-                                                    <TextField
-                                                        disabled
-                                                        size="small"
-                                                        label={queryables.geometry_valid.title || t('geometryValid')}
-                                                        value={t('trueValue')}
-                                                        sx={{ width: '100%' }}
-                                                    />
-                                                </Box>
-                                            )}
-                                            {hasNaplOrderKeyQueryable(queryables) && (
+                                            <FilterSetIndicator
+                                                active={Boolean(buildNaplThumbnailAvailableFilter(filters[collectionName] ?? [], queryables))}
+                                                label={`${t('filterSet')}: ${t('thumbnailAvailable')}`}
+                                                inline={inline}
+                                            >
                                                 <QueryableChoiceFilter
+                                                    inline={inline}
                                                     collectionName={collectionName}
                                                     filterData={valuesMap.get(collectionName)?.get(NAPL_THUMBNAIL_FILTER_FIELD)?.[0] ?? {
                                                         id: NAPL_THUMBNAIL_FILTER_FIELD,
@@ -260,7 +304,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                                     queryable={{ type: 'boolean', title: t('thumbnailAvailable') }}
                                                     updateFilterHandler={updateFilters}
                                                 />
-                                            )}
+                                            </FilterSetIndicator>
                                         </>
                                     )}
                                     </Box>
@@ -269,18 +313,20 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                         ))
                     }
 
-                    <Box sx={{display: 'flex', flexDirection: 'row'}}>
-                        <Button onClick={onClose} variant="contained">
-                            {t('save')}
-                        </Button>
-                        {countFilters() > 0 &&
-                            <Tooltip title={t('clearFiltersHover')}>
-                                <Link sx={{ display: 'flex', gap: 1, pb: 1, size:'small', cursor:'pointer', marginLeft: 'auto' }}  onClick={clearFilters}>
-                                        {t('clear')} ({countFilters()})
-                                </Link>
-                            </Tooltip>
-                        }
-                    </Box>
+                    {!inline && (
+                        <Box sx={{display: 'flex', flexDirection: 'row'}}>
+                            <Button onClick={onClose} variant="contained">
+                                {t('save')}
+                            </Button>
+                            {countFilters() > 0 &&
+                                <Tooltip title={t('clearFiltersHover')}>
+                                    <Link sx={{ display: 'flex', gap: 1, pb: 1, size:'small', cursor:'pointer', marginLeft: 'auto' }}  onClick={clearFilters}>
+                                            {t('clear')} ({countFilters()})
+                                    </Link>
+                                </Tooltip>
+                            }
+                        </Box>
+                    )}
                 </Box>
             )}
         </Box>

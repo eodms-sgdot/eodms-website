@@ -1,12 +1,11 @@
 import { useState, useContext, useEffect, useLayoutEffect, useEffectEvent, useRef, useCallback, useMemo } from 'react';
-import { Avatar, Box, Divider, Drawer, Fab, IconButton, AppBar, Toolbar, Typography, Button, Tooltip, Snackbar, Alert, Badge, Chip, Menu, MenuItem, ListItemIcon, ListItemText } from '@mui/material';
+import { Avatar, Box, Divider, Drawer, Fab, IconButton, AppBar, Toolbar, Button, Tooltip, Snackbar, Alert, Badge, Chip, Menu, MenuItem, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
-import MenuIcon from '@mui/icons-material/Menu';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import LanguageIcon from '@mui/icons-material/Language';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import SettingsIcon from '@mui/icons-material/Settings';
-import ViewSidebarIcon from '@mui/icons-material/ViewSidebar';
+import ManageSearchIcon from '@mui/icons-material/ManageSearch';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import RouteIcon from '@mui/icons-material/Route';
 import GuidanceIcon from '@mui/icons-material/TravelExplore';
@@ -26,12 +25,12 @@ import { createDateRange } from '../utils/DateUtils';
 import { isProcessingItem } from '../utils/ProcessingCollection';
 import { customDateRange, DateSearchError } from '../utils/PartialDates';
 import { buildFilter } from '../utils/FilterBuilder';
-import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable } from '../utils/QueryableFilterUtils';
+import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable, NumericRangeError } from '../utils/QueryableFilterUtils';
 import LoadingMask from '../components/masker/LoadingMask';
 import { StacSearchService } from '../services/StacSearchService';
 import type { StacSearchParams, StacSearchResult } from '../services/StacSearchService';
 import LogoutPanel from '../components/LogoutPanel';
-import ShoppingBagIcon from '@mui/icons-material/ShoppingBag';
+import WorkHistorySharpIcon from '@mui/icons-material/WorkHistorySharp';
 import OrderPanel from '../components/OrderPanel';
 import ProcessingPanel from '../components/ProcessingPanel';
 import { useProcessingJobs } from '../hooks/useProcessingJobs';
@@ -46,7 +45,7 @@ import { getCollection, getQueryables } from '../services/StacService';
 import { getSearchResultItems, hasUsableItemGeometry } from '../utils/STACItemUtils';
 import axios from 'axios';
 import type { ExplorerExperience } from '../experiences';
-import { SkyBar, TitleCharm } from '../components/OrbitCharm';
+import { SkyBar } from '../components/OrbitCharm';
 import LoaderCycle from '../components/LoaderCycle';
 import { NAPL_SEARCH_LOADERS, SEARCH_LOADERS } from '../components/searchLoaderList';
 import Blind from '../components/Blind';
@@ -140,6 +139,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [focusedItem, setFocusedItem] = useState<string | null>(null);
   const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [activeThumbnails, setActiveThumbnails] = useState<Record<string, string>>({});
+  const [mapActionTarget, setMapActionTarget] = useState<{ id: string; element: HTMLElement } | null>(null);
+  const handleMapActionTargetChange = useCallback((id: string, element: HTMLElement | null, previousElement?: HTMLElement) => {
+    setMapActionTarget(previous => element ? { id, element } : previous?.id === id && previous.element === previousElement ? null : previous);
+  }, []);
 
   const [clearAoiTrigger, setClearAoiTrigger] = useState(0);
   const [supportsSearch, setSupportsSearch] = useState<boolean>(false);
@@ -679,7 +682,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     } catch (e) {
       if (requestId !== searchRequestId.current) return;
       if (axios.isCancel(e)) return;
-      setSearchError(e instanceof DateSearchError || e instanceof AoiImportError ? t(e.translationKey) : t('errorFetch'));
+      setSearchError(e instanceof DateSearchError || e instanceof AoiImportError || e instanceof NumericRangeError ? t(e.translationKey) : t('errorFetch'));
       setSearchResults([]);
     } finally {
       if (requestId === searchRequestId.current) setIsSearching(false);
@@ -742,7 +745,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     try {
       prepared = await prepareSearch(getCurrentSearchBbox(), aoiGeometry ?? undefined);
     } catch (error) {
-      throw new Error(error instanceof DateSearchError || error instanceof AoiImportError ? t(error.translationKey) : t('errorFetch'), { cause: error });
+      throw new Error(error instanceof DateSearchError || error instanceof AoiImportError || error instanceof NumericRangeError ? t(error.translationKey) : t('errorFetch'), { cause: error });
     }
     if (!prepared) throw new Error(t('errorSelectCollection'));
     const url = await searchService.getSearchUrl(prepared.params);
@@ -813,15 +816,21 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       overflow: 'hidden',
     }}>
       <AppBar position="static" color="default" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1}}>
-        <Toolbar variant="dense">
-          <IconButton edge="start" onClick={() => showLeftPanel(!leftOpen)}><MenuIcon /></IconButton>
+        <Toolbar variant="dense" sx={{
+          display: 'grid',
+          gridTemplateColumns: 'minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)',
+          px: { xs: 1, sm: 2 },
+          '@media (max-width: 480px)': { gridTemplateColumns: 'max-content minmax(0, 1fr) max-content' },
+        }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
           <Box
             component="a"
             href={language === 'en' ? 'https://natural-resources.canada.ca/' : 'https://ressources-naturelles.canada.ca/'}
             target="_blank"
             rel="noopener noreferrer"
             sx={{ display: 'flex', alignItems: 'center', ml: 1, mr: 1.5, flexShrink: 0,
-              width: isMobile ? Math.round(22 * 155.4 / 75.97) : 'auto', overflow: 'hidden' }}
+              width: isMobile ? Math.round(22 * 155.4 / 75.97) : 'auto', overflow: 'hidden',
+              '@media (max-width: 480px)': { ml: 0, mr: 0.5 } }}
           >
             <Box
               component="img"
@@ -838,24 +847,14 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               }}
             />
           </Box>
-          <Divider orientation="vertical" flexItem variant="middle" sx={{ mr: 1.5 }} />
-          <Box sx={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: isMobile ? 0.5 : 1,
-            minWidth: 0,
-            flexShrink: 1,
-          }}>
-            <Typography variant="h6" color="primary" noWrap sx={{ flexShrink: 1, minWidth: 0 }}>
-              <TitleCharm title={t(experience.titleKey)} accent={experience.titleAccentKey && t(experience.titleAccentKey)} />
-            </Typography>
-            <Chip
-              label="BETA"
-              size="small"
-              color="secondary"
-              sx={{ height: isMobile ? 18 : 26, fontSize: isMobile ? 9 : undefined, fontWeight: 700, flexShrink: 0, borderRadius: '999px', boxShadow: 1 }}
-            />
-          </Box>
+          <Divider orientation="vertical" flexItem variant="middle" sx={{ mr: 1.5, '@media (max-width: 480px)': { mr: 0.5 } }} />
+          <Chip
+            label="BETA"
+            size="small"
+            color="secondary"
+            sx={{ height: isMobile ? 18 : 26, fontSize: isMobile ? 9 : undefined, fontWeight: 700, flexShrink: 0, borderRadius: '999px', boxShadow: 1,
+              '@media (max-width: 480px)': { '& .MuiChip-label': { px: 0.5 } } }}
+          />
           <Box sx={{
             display: isMobile ? 'none' : 'flex',
             alignItems: 'center',
@@ -890,9 +889,17 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             )}
           </Box>
 
-          {/* empty to make widgets below align right */}
-          <Box sx={{ flexGrow: 1 }}></Box>
-          
+          </Box>
+          <Typography component="div" sx={{
+            textAlign: 'center', fontWeight: 700, fontSize: isMobile ? '0.75rem' : '0.875rem',
+            lineHeight: 1.2, px: 0.5, py: 0.5, overflowWrap: 'anywhere',
+            '@media (max-width: 480px)': { textWrap: 'balance' },
+            '@media (max-width: 360px)': { fontSize: '0.6875rem' },
+          }}>
+            {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
+          </Typography>
+
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, p: '2px', border: 1, borderColor: 'divider', borderRadius: 2 }}>
             <Tooltip title={authToken && firstName ? `${t('hello')}${firstName}` : t('provideAuth')}>
               <IconButton
@@ -912,7 +919,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               <Tooltip title={t('viewOrderHistory')}>
                 <IconButton onClick={() => toggleBlind('orders')} sx={barButtonSx(isOrdersOpen)} data-tour="orders-button">
                   <Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}>
-                    <ShoppingBagIcon fontSize="small" />
+                    <WorkHistorySharpIcon fontSize="small" />
                   </Badge>
                 </IconButton>
               </Tooltip>
@@ -936,27 +943,13 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               </Tooltip>
             )}
 
-            {!isMobile && (
-              <Tooltip title="Take a tour">
-                <IconButton onClick={handleStartTour} sx={barButtonSx(tourActive)}>
-                  <GuidanceIcon fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-
-            {!isMobile && <FeedbackControl isMobile={false} />}
-            {isMobile && <FeedbackControl isMobile={false} hideTrigger open={feedbackOpen} onOpenChange={setFeedbackOpen} />}
+            <FeedbackControl isMobile={false} hideTrigger open={feedbackOpen} onOpenChange={setFeedbackOpen} />
 
             <PreferencesPanel 
               open={isPreferencesOpen} 
               onClose={closeBlind}
             />
 
-            <Tooltip title={t('toggleResults')}>
-              <IconButton onClick={() => showRightPanel(!rightOpen)} sx={barButtonSx(rightOpen)}>
-                <Badge badgeContent={loadedResults.length > 0 ? `${loadedResults.length}${discovered.hasMore ? '…' : ''}` : 0} color="secondary"><ViewSidebarIcon fontSize="small" /></Badge>
-              </IconButton>
-            </Tooltip>
           </Box>
 
           {isMobile && (
@@ -994,7 +987,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             )}
             {username && experience.id === 'eodms' && (
               <MenuItem onClick={() => { setOverflowAnchor(null); toggleBlind('orders'); }}>
-                <ListItemIcon><Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}><ShoppingBagIcon fontSize="small" /></Badge></ListItemIcon>
+                <ListItemIcon><Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}><WorkHistorySharpIcon fontSize="small" /></Badge></ListItemIcon>
                 <ListItemText>{t('viewOrderHistory')}</ListItemText>
               </MenuItem>
             )}
@@ -1010,11 +1003,19 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             </MenuItem>
             <MenuItem onClick={() => { setOverflowAnchor(null); handleStartTour(); }}>
               <ListItemIcon><GuidanceIcon fontSize="small" /></ListItemIcon>
-              <ListItemText>Take a tour</ListItemText>
+              <ListItemText>{t('takeTour')}</ListItemText>
             </MenuItem>
             <MenuItem onClick={() => { setOverflowAnchor(null); setFeedbackOpen(true); }}>
               <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('feedback')}</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={() => { setOverflowAnchor(null); showRightPanel(!rightOpen); }}>
+              <ListItemIcon><Badge badgeContent={loadedResults.length > 0 ? `${loadedResults.length}${discovered.hasMore ? '…' : ''}` : 0} color="secondary"><ManageSearchIcon fontSize="small" /></Badge></ListItemIcon>
+              <ListItemText>{t('toggleResults')}</ListItemText>
+            </MenuItem>
+            <MenuItem onClick={() => { setOverflowAnchor(null); showLeftPanel(!leftOpen); }}>
+              <ListItemIcon><GuidanceIcon fontSize="small" /></ListItemIcon>
+              <ListItemText>{t('toggleSearchPanel')}</ListItemText>
             </MenuItem>
             <MenuItem onClick={() => { setOverflowAnchor(null); setLanguage(language === 'en' ? 'fr' : 'en'); }}>
               <ListItemIcon><LanguageIcon fontSize="small" /></ListItemIcon>
@@ -1064,6 +1065,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             const submitted = new Set(submittedItemIDs);
             setSelectedFootprints(current => new Set([...current].filter(itemID => !submitted.has(itemID))));
           }} receipt={processingReceipt?.username === username ? processingReceipt : null} jobs={processingJobs} jobsLoaded={processingJobsLoaded} jobsError={processingJobsError} onRefreshJobs={refreshJobs} onRefreshJob={refreshJob} onRetryJob={retryJob} retryableJobIDs={retryableJobIDs} jobDetailsByID={jobDetailsByID} onClearHistory={clearProcessingHistory} candidates={processingCandidates} totalCartCount={processingCartCount} />}
+          </Box>
         </Toolbar>
         <SkyBar />
       </AppBar>
@@ -1083,6 +1085,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               searchLimit={searchLimit} setSearchLimit={setSearchLimit} searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
               startDate={searchStartDate} setStartDate={setSearchStartDate} endDate={searchEndDate} setEndDate={setSearchEndDate} 
               supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortby={sortby} setSortby={setSortby} executeSearch={searchWithCurrentAoi} getSearchUrl={getCurrentSearchUrl}
+              onClose={isMobile ? () => showLeftPanel(false) : undefined}
             />
           </Drawer>
           <Box sx={{ 
@@ -1124,9 +1127,55 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           }}>
             <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={handleLocationSelected} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
               searchResults={mapResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
-              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'} showLocationSearchBar={experience.id === 'napl'}
-              activeThumbnails={activeThumbnails} setBbox={replaceBboxAoi}
+              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'} showLocationSearchBar
+              activeThumbnails={activeThumbnails} allowThumbnailRotation={experience.id === 'napl'} setBbox={replaceBboxAoi}
+              onMapActionTargetChange={handleMapActionTargetChange}
+              mapCornerControls={
+                <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderRadius: 1, boxShadow: 2 }}>
+                  <Tooltip title={t('takeTour')}>
+                    <IconButton aria-label={t('takeTour')} onClick={handleStartTour} sx={barButtonSx(tourActive)}>
+                      <GuidanceIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={t('feedback')}>
+                    <IconButton aria-label={t('feedback')} aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)} sx={barButtonSx(feedbackOpen)}>
+                      <ChatBubbleOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Box>
+              }
             />
+            {(!isMobile || (!leftOpen && !rightOpen)) && (
+              <Tooltip title={t('toggleSearchPanel')} placement="right">
+                <IconButton aria-label={t('toggleSearchPanel')} aria-expanded={leftOpen} aria-controls="search-panel"
+                  onClick={() => showLeftPanel(!leftOpen)}
+                  sx={{
+                    position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
+                    zIndex: 1001, width: 34, height: 34, borderRadius: 1,
+                    bgcolor: 'background.paper', color: leftOpen ? 'primary.main' : 'text.secondary', boxShadow: 2,
+                    '&:hover': { bgcolor: 'background.paper' },
+                  }}>
+                  <GuidanceIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
+            {(!isMobile || (!leftOpen && !rightOpen)) && (
+              <Tooltip title={t('toggleResults')} placement="left">
+                <IconButton aria-label={t('toggleResults')} aria-expanded={rightOpen} aria-controls="results-panel"
+                  onClick={() => showRightPanel(!rightOpen)}
+                  sx={{
+                    position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                    zIndex: 1001, width: 34, height: 34, borderRadius: 1,
+                    bgcolor: 'background.paper', color: rightOpen ? 'primary.main' : 'text.secondary', boxShadow: 2,
+                    '& .MuiBadge-badge': { right: 0, transform: 'translate(0, -50%)' },
+                    '&:hover': { bgcolor: 'background.paper' },
+                  }}>
+                  <Badge badgeContent={loadedResults.length > 0 ? `${loadedResults.length}${discovered.hasMore ? '…' : ''}` : 0} color="secondary">
+                    <ManageSearchIcon fontSize="small" />
+                  </Badge>
+                </IconButton>
+              </Tooltip>
+            )}
             {isMobile && !leftOpen && !rightOpen && (
               <Fab
                 variant="extended"
@@ -1148,6 +1197,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               onToggleFootprint={handleToggleFootprint} onSetPageSelection={handleSetPageSelection}
               onClearCart={() => setSelectedFootprints(new Set())} focusedItem={focusedItem}
               hoveredItem={hoveredItem} onHoverItem={setHoveredItem}
+              mapActionTarget={mapActionTarget}
               activeThumbnails={activeThumbnails} onToggleThumbnail={handleToggleThumbnail} onRemovePageThumbnails={handleRemovePageThumbnails} onClear={handleOnResultsClear}
               hasNext={pagingState.hasNext} hasPrevious={pagingState.hasPrevious} 
               currentPage={pagingState.currentPage} totalDiscoveredPages={pagingState.totalDiscoveredPages} 

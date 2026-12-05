@@ -1,8 +1,9 @@
 import { useContext } from "react";
 import type { FilterValue, STACQueryable } from "../../types";
-import { Box, FormControl, InputLabel, MenuItem, Select, TextField, type SelectChangeEvent } from "@mui/material";
+import { Box, InputAdornment, TextField } from "@mui/material";
 import { AppContext } from "../../AppContext";
 import { useSyncFilterData } from './useSyncFilterData';
+import FilterOperatorControl from './FilterOperatorControl';
 
 /**
  * The properties required to populate the filter field for an integer type.
@@ -11,6 +12,7 @@ import { useSyncFilterData } from './useSyncFilterData';
  * @typedef {StringFilterProps}
  */
 interface StringFilterProps {
+    inline?: boolean;
     /**
      * The name of the collection the filter belongs to.
      *
@@ -47,6 +49,7 @@ interface StringFilterProps {
  * @returns {React.ElementType}
  */
 const StringFilter: React.FC<StringFilterProps> = ({
+    inline = false,
     collectionName, 
     filterData, 
     queryable, 
@@ -83,8 +86,7 @@ const StringFilter: React.FC<StringFilterProps> = ({
    * Handler to handle what happens when a filter operation is updated.
    * @param event 
    */  
-  const handleFilterOperationChange = (event: SelectChangeEvent) => {
-    const newOperation = event.target.value;
+  const handleFilterOperationChange = (newOperation: string) => {
     setLocalOperation(newOperation);
 
     const isValid = isValueValid(localValue, newOperation);
@@ -94,35 +96,55 @@ const StringFilter: React.FC<StringFilterProps> = ({
     }
   };
 
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-end', gap: 1, width: '75vw'}}>
-      <FormControl variant="outlined" size="small" sx={{ width: '25vw', maxWidth:182 }}>
-        <InputLabel shrink id="select-field-label">
-          {t('operation')}
-        </InputLabel>
-        <Select
-          labelId="select-field-label"
-          value={localOperation}
-          size="small"
-          onChange={handleFilterOperationChange}
-          label={t('operation')}
-        >
-          {<MenuItem value="=">{'='}</MenuItem>}
-          {<MenuItem value="LIKE">{t('like')}</MenuItem>}
-        </Select>
-      </FormControl>
+  const operationControl = (
+    <FilterOperatorControl
+      id={filterData.id}
+      inline={inline}
+      value={localOperation}
+      onChange={handleFilterOperationChange}
+      options={[
+        { value: '=', label: '=' },
+        { value: 'LIKE', label: '~', title: t('like') },
+      ]}
+    />
+  );
+  const filterInput = (
+    <TextField
+      size="small"
+      label={queryable.title || filterData.fieldKey}
+      variant="outlined"
+      value={localValue}
+      onChange={handleFilterValueChange}
+      slotProps={{
+        htmlInput: { maxLength: queryable.maxLength ?? undefined },
+        inputLabel: inline ? { shrink: true } : undefined,
+        input: {
+          endAdornment: inline ? (
+            <InputAdornment
+              position="end"
+              sx={{ height: '100%', maxHeight: 'none', ml: 0, mr: 0, borderLeft: 1, borderColor: 'divider' }}
+            >
+              {operationControl}
+            </InputAdornment>
+          ) : undefined,
+        },
+      }}
+      placeholder={t('stringPlaceholder')}
+      color={valid ? 'primary' : 'warning'}
+      sx={{
+        width: inline ? 0 : '50vw',
+        flex: inline ? 1 : undefined,
+        minWidth: inline ? 0 : undefined,
+        maxWidth: inline ? '100%' : 374,
+        '& .MuiOutlinedInput-root': { height: inline ? 40 : undefined, pr: inline ? 0 : undefined },
+      }}
+    />
+  );
 
-      <TextField
-        size="small"
-        label={queryable.title || filterData.fieldKey}
-        variant="outlined"
-        value={localValue}
-        onChange={handleFilterValueChange}
-        slotProps={{ htmlInput: { maxLength: queryable.maxLength ?? undefined } }}
-        placeholder={t('stringPlaceholder')}
-        color={valid ? 'primary' : 'warning'}
-        sx={{ width: '50vw', maxWidth: 374}}
-      />
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'row', alignItems: inline ? 'stretch' : 'flex-end', gap: 0.75, width: inline ? '100%' : '75vw' }}>
+      {!inline && operationControl}
+      {filterInput}
     </Box>
   );    
 }

@@ -9,7 +9,7 @@ import AnimationsScreen from './pages/AnimationsScreen';
 import DateFieldPrototype from './pages/DateFieldPrototype';
 import type { FilterValue } from './types';
 import { getBaseMap, type BaseMap, type BaseMapId } from './basemaps';
-import { fields } from './session';
+import { fields, getThumbnailOpacity } from './session';
 import { isStagingEndpoint } from './utils/StagingUtils';
 import { useOrderPolling } from './hooks/useOrderPolling';
 import { isRefreshRequired, isRefreshTokenExpired, refreshAuthenticationToken } from './services/AAAService';
@@ -105,6 +105,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
   const [searchStartDate, setSearchStartDate] = useState<string>('');
   const [searchEndDate, setSearchEndDate] = useState<string>('');
   const [locationSearchProvider, setLocationSearchProvider] = useState<string>(() => localStorage.getItem(fields.locationSearchProvider) ?? 'osm');
+  const [thumbnailOpacity, setThumbnailOpacity] = useState(() => getThumbnailOpacity(localStorage));
 
   const [displayMode, setDisplayMode] = useState<DisplayMode | null>(() => {
     const savedMode = localStorage.getItem(fields.displayMode) as DisplayMode;
@@ -276,6 +277,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
     updateSession(fields.displayMode, displayMode);
     updateSession(fields.baseMap, baseMapId);
     updateSession(fields.locationSearchProvider, locationSearchProvider);
+    updateSession(fields.thumbnailOpacity, String(thumbnailOpacity));
 
     // Authentication
     updateSession(fields.username, username);
@@ -286,7 +288,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
     updateSession(fields.refreshExpiry, refreshExpiry);
     
   }, [
-    language, stacEndpoint, displayMode, baseMapId, locationSearchProvider,
+    language, stacEndpoint, displayMode, baseMapId, locationSearchProvider, thumbnailOpacity,
     username, authToken, authExpiry, refreshToken, refreshExpiry
   ]);
 
@@ -326,6 +328,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
       searchStartDate, setSearchStartDate,
       searchEndDate, setSearchEndDate,
       locationSearchProvider, setLocationSearchProvider,
+      thumbnailOpacity, setThumbnailOpacity,
       bbox, setBbox,
       username, setUsername,
       stacEndpoint, setStacEndpoint, 

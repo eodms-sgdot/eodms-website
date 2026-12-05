@@ -5,6 +5,7 @@ import type { FilterValue, STACQueryable } from "../../types";
 import { getQueryableChoices } from "../../utils/QueryableFilterUtils";
 
 interface QueryableChoiceFilterProps {
+  inline?: boolean;
   collectionName: string;
   filterData: FilterValue;
   queryable: STACQueryable;
@@ -17,6 +18,7 @@ const getQueryableType = (queryable: STACQueryable): string | undefined =>
     : queryable.type ?? undefined;
 
 const QueryableChoiceFilter: React.FC<QueryableChoiceFilterProps> = ({
+  inline = false,
   collectionName,
   filterData,
   queryable,
@@ -45,8 +47,8 @@ const QueryableChoiceFilter: React.FC<QueryableChoiceFilterProps> = ({
   };
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "row", alignItems: "flex-end", maxWidth: 576 }}>
-      <FormControl variant="outlined" size="small" sx={{ width: "75vw", maxWidth: 566 }}>
+    <Box sx={{ display: "flex", flexDirection: "row", alignItems: "flex-end", width: inline ? '100%' : undefined, maxWidth: inline ? '100%' : 576 }}>
+      <FormControl variant="outlined" size="small" sx={{ width: inline ? '100%' : "75vw", maxWidth: inline ? '100%' : 566 }}>
         <InputLabel shrink id={`${filterData.id}-choice-label`}>{queryable.title || filterData.fieldKey}</InputLabel>
         <Select
           labelId={`${filterData.id}-choice-label`}

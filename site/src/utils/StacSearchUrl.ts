@@ -28,3 +28,15 @@ export function buildStacSearchUrl(
   const path = supportsSearch ? '/search' : `/collections/${params.collections[0]}/items`;
   return `${endpoint}${path}?${query}`;
 }
+
+export function formatStacSearchUrlForCopy(url: string): string {
+  const parsed = new URL(url);
+  const queryStart = parsed.href.indexOf('?');
+  const hashStart = parsed.href.indexOf('#');
+  const base = parsed.href.slice(0, queryStart >= 0 ? queryStart : hashStart >= 0 ? hashStart : undefined);
+  const query = Array.from(parsed.searchParams, ([key, value]) => {
+    const readableValue = value.replace(/[&+#%\u0000-\u001f\u007f]/g, character => encodeURIComponent(character));
+    return `${encodeURIComponent(key)}=${readableValue}`;
+  }).join('&');
+  return `${base}${query ? `?${query}` : ''}${parsed.hash}`;
+}

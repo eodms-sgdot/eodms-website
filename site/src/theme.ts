@@ -14,7 +14,7 @@ export const lightMode = createTheme({
     text: { primary: "#333333", secondary: "#666666" },
   },
   typography: {
-    fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+    fontFamily: '"Lato", "Noto Sans", "Noto Sans Canadian Aboriginal", sans-serif',
     h6: { fontWeight: 700, fontSize: "1.1rem" },
   },
   components: {
@@ -46,7 +46,7 @@ export const darkMode = createTheme({
     secondary: { main: "#0052a5" },
   },
   typography: {
-    fontFamily: '"Helvetica Neue", Helvetica, Arial, sans-serif',
+    fontFamily: '"Lato", "Noto Sans", "Noto Sans Canadian Aboriginal", sans-serif',
     h6: { fontWeight: 700, fontSize: "1.1rem" },
   },
   components: {

@@ -106,6 +106,26 @@ stale markers behind.
 In the results table, the selection and thumbnail controls remain visible while
 scrolling horizontally. Other columns continue to scroll normally.
 
+The EODMS search panel has collapsible collections (expanded by default) and dates, with the selected
+criteria summarized when closed. The sort icon beside Search indicates whether
+results are newest-first or oldest-first. On the map, a focused EODMS item's
+label offers the same available order/download action as its result and a
+thumbnail overlay toggle. NAPL offers the same actions alongside its thumbnail
+rotation control. Map thumbnail opacity defaults to 80% and can be changed in
+Preferences for both experiences; the setting is saved in the browser. Reset on the custom-date timeline clears both date
+limits without leaving custom-date mode.
+The map-edge results control opens or closes the results panel. On mobile, the
+More options menu also provides access while a full-screen panel covers the map.
+Both experiences also have a map-edge control for the search panel. Tour and
+feedback controls sit above the map attribution.
+
+In NAPL, the button beside a map thumbnail's item label rotates its image clockwise in 90-degree
+steps within the existing overlay footprint. This changes only the map display;
+the button is red when rotated away from its original orientation. It does not
+alter the source image, result geometry, or an order. The rotation
+is retained while the thumbnail is shown, including across basemap changes, and
+resets when the thumbnail is removed.
+
 ## GeoJSON Areas of Interest
 
 The map's import button reads `.geojson` or `.json` files entirely in the browser.
@@ -157,6 +177,12 @@ An entirely blank endpoint is open; two blank endpoints omit the date restrictio
 Dates use the browser's local timezone and are converted to UTC for STAC.
 Times skipped by daylight-saving changes show an error rather than being shifted.
 
+In the main search panel, Custom Date Range shows selected collection timelines
+on a shared scale. The slider adjusts either endpoint by local calendar day;
+blue shows collection coverage within the selected range. Blank endpoints remain
+open until changed, and typed dates retain their original precision. The slider
+does not limit manually entered dates to the collections' coverage.
+
 Day limits respect month lengths and leap years. Changing month/year clamps an
 existing day to the last valid day without filling any blank parts. The calendar
 sets year/month/day and preserves time parts, including blanks. Delete clears a
@@ -168,6 +194,12 @@ intermediate parts so invalid input is not silently lost. Validation blocks
 invalid/reversed ranges before sending requests or clearing the previous results.
 Date-type collection filters share the same controls and endpoint normalization.
 Run `npm run test:dates` with Node.js 22.18+ for normalization regression tests.
+
+Numeric collection filters support inclusive **Between** ranges. Enter both
+endpoints; when collection filters are applied, incomplete, reversed, or
+otherwise invalid ranges block search and search URL copying.
+String **LIKE** filters automatically add `%` at both ends, so they match text
+anywhere within the field. Existing boundary wildcards are not duplicated.
 
 ### Development preview
 
@@ -194,6 +226,8 @@ older responses.
 The service's `media_type_options` rules drive the per-line format and resolution
 controls. Digital uses the existing digital formats; Paper Print offers Contact
 Print and Enlargement, with no resolution. Only Digital requires resolution.
+TIFF is the default format when available; existing compatible choices are retained.
+Duplicating a line copies its quantity and all selected options.
 Other media disable and omit format and resolution fields. Switching media resets incompatible choices while
 retaining compatible ones; saved Contact Print/Enlargement media entries are
 converted to Paper Print with the corresponding print format when the service

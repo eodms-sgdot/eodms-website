@@ -2,6 +2,37 @@ import type { FilterValue, STACQueryable } from "../types";
 
 export const NAPL_THUMBNAIL_FILTER_FIELD = "thumbnail_available";
 
+export const formatCqlPropertyName = (fieldKey: string): string =>
+  /^[A-Za-z_][A-Za-z0-9_]*$/.test(fieldKey)
+    ? fieldKey
+    : `"${fieldKey.replace(/"/g, '""')}"`;
+
+export class NumericRangeError extends Error {
+  readonly translationKey = 'invalidNumericRange' as const;
+
+  constructor() {
+    super('invalidNumericRange');
+  }
+}
+
+export const parseNumericRange = (
+  value: FilterValue['value'],
+  queryable?: STACQueryable,
+): [number, number] | null => {
+  if (!Array.isArray(value) || value.length !== 2) return null;
+  const isInteger = queryable && getQueryableType(queryable) === 'integer';
+  const pattern = isInteger ? /^[+-]?\d+$/ : /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
+  const numbers = value.map(bound => {
+    if ((typeof bound !== 'string' && typeof bound !== 'number') || !pattern.test(String(bound))) return NaN;
+    return Number(bound);
+  });
+  const [lower, upper] = numbers;
+  if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower > upper ||
+      (queryable?.minimum != null && lower < queryable.minimum) ||
+      (queryable?.maximum != null && upper > queryable.maximum)) return null;
+  return [lower, upper];
+};
+
 export const buildNaplOpenDataFilter = (openData: boolean): string =>
   `open_data = ${openData ? "TRUE" : "FALSE"}`;
 
@@ -87,16 +118,28 @@ export const buildQueryableFilterClauses = (
   for (const filterValue of filters) {
     const { fieldKey, operation, type, value } = filterValue;
     if (!isFilterAllowedByQueryables(filterValue, queryables)) continue;
+    if (type === "number" && operation?.toLowerCase() === "between") {
+      const bounds = parseNumericRange(value, queryables?.[fieldKey]);
+      if (!bounds) throw new NumericRangeError();
+      clauses.push(`${formatCqlPropertyName(fieldKey)} BETWEEN ${bounds[0]} AND ${bounds[1]}`);
+      continue;
+    }
     if (!operation || value === undefined || value === "") continue;
+    const propertyName = formatCqlPropertyName(fieldKey);
 
     if (value === null) {
-      if (operation === "IS NULL" || operation === "=") clauses.push(`${fieldKey} IS NULL`);
+      if (operation === "IS NULL" || operation === "=") clauses.push(`${propertyName} IS NULL`);
     } else if (type === "string") {
-      clauses.push(`${fieldKey} ${operation} '${value.toString().replace(/'/g, "''")}'`);
+      let text = value.toString();
+      if (operation.toUpperCase() === "LIKE") {
+        if (!text.startsWith("%")) text = `%${text}`;
+        if (!text.endsWith("%")) text = `${text}%`;
+      }
+      clauses.push(`${propertyName} ${operation} '${text.replace(/'/g, "''")}'`);
     } else if (type === "number") {
-      clauses.push(`${fieldKey} ${operation} ${value.toString()}`);
+      clauses.push(`${propertyName} ${operation} ${value.toString()}`);
     } else if (type === "boolean") {
-      clauses.push(`${fieldKey} ${operation} ${value ? "TRUE" : "FALSE"}`);
+      clauses.push(`${propertyName} ${operation} ${value ? "TRUE" : "FALSE"}`);
     }
   }
 
