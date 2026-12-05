@@ -1,5 +1,5 @@
 import { useContext, useId, useState } from 'react';
-import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { AppContext } from '../../AppContext';
 import type { TranslationKey } from '../../i18n';
@@ -36,8 +36,10 @@ export default function SearchDateSection({ selectedCollections, searchTemporal,
         : `${isOpenBound(startDate) ? '…' : startDate} – ${isOpenBound(endDate) ? '…' : endDate}`
     : relativeLabels[searchTemporal] ? t(relativeLabels[searchTemporal]) : searchTemporal;
 
-  return <Accordion expanded={open} onChange={(_, expanded) => setOpen(expanded)} disableGutters data-tour="time-picker">
-    <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`${id}-content`} id={`${id}-header`}>
+  return <Box sx={{ position: 'relative' }} data-tour="time-picker">
+  <Accordion expanded={open} onChange={(_, expanded) => setOpen(expanded)} disableGutters>
+    <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`${id}-content`} id={`${id}-header`}
+      sx={searchTemporal !== 'anytime' ? { '& .MuiAccordionSummary-content': { pr: 12 } } : undefined}>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('dates')}</Typography>
         {!open && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{summary}</Typography>}
@@ -51,5 +53,11 @@ export default function SearchDateSection({ selectedCollections, searchTemporal,
           setStartDate={setStartDate} setEndDate={setEndDate} />}
         onChange={() => {}} />}
     </AccordionDetails>
-  </Accordion>;
+  </Accordion>
+  {searchTemporal !== 'anytime' && <Button size="small" aria-label={t('resetTimeRange')} title={t('resetTimeRange')}
+    onClick={() => { setStartDate(''); setEndDate(''); setSearchTemporal('anytime'); }}
+    sx={{ position: 'absolute', top: 0, right: 40, height: 48, minWidth: 0, px: 0, textTransform: 'none', textDecoration: 'underline' }}>
+    {t('reset')}
+  </Button>}
+  </Box>;
 }

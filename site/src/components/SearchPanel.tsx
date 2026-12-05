@@ -316,28 +316,29 @@ export default function SearchPanel({
         display: "flex", flexDirection: "column", flex: "1 1 auto", overflowY: "auto",
         minHeight: 0, px: 2, py: 2,
       }}>
-      {!fixedCollectionId && <Accordion expanded={collectionsOpen} onChange={(_, expanded) => setCollectionsOpen(expanded)} disableGutters>
-        <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="eodms-collections-content" id="eodms-collections-header">
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
+      {!fixedCollectionId && <Box sx={{ position: 'relative' }}>
+      <Accordion expanded={collectionsOpen} onChange={(_, expanded) => setCollectionsOpen(expanded)} disableGutters>
+        <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="eodms-collections-content" id="eodms-collections-header"
+          sx={selectedCollections.length > 0 ? { '& .MuiAccordionSummary-content': { pr: 12 } } : undefined}>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minWidth: 0 }}>
             <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('collections')}</Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-              {!collectionsOpen && selectedCollections.length > 0
-                ? selectedCollections.map(collection => collection.title || collection.id).join(', ')
-                : selectedCollections.length}
-            </Typography>
+            <Chip component="span" size="small" color="primary" label={selectedCollections.length}
+              sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
+            {!collectionsOpen && selectedCollections.length > 0 && (
+              <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                {selectedCollections.map(collection => collection.title || collection.id).join(', ')}
+              </Typography>
+            )}
             {!collectionsOpen && countFilters() > 0 && (
-              <Typography variant="caption" color="text.secondary">{t('filters')}: {countFilters()}</Typography>
+              <>
+                <Typography variant="caption" color="text.secondary">{t('filters')}</Typography>
+                <Chip component="span" size="small" color="primary" label={countFilters()}
+                  sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
+              </>
             )}
           </Box>
         </AccordionSummary>
         <AccordionDetails sx={{ pt: 0, px: 1 }}>
-          {selectedCollections.length > 0 && <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <Tooltip title={t('clearCollectionsHover')}>
-              <Button size="small" onClick={clearCollections} sx={{ textTransform: 'none', textDecoration: 'underline' }}>
-                {t('clear')} ({selectedCollections.length})
-              </Button>
-            </Tooltip>
-          </Box>}
       {loading ? (
         <CircularProgress size={24} sx={{ my: 2 }} />
       ) : (
@@ -417,7 +418,7 @@ export default function SearchPanel({
                                 }}
                                 sx={{ flexShrink: 0, width: 18, height: 24, p: 0, alignItems: 'center' }}
                               >
-                                <Badge color="warning" badgeContent={countFilters(c.id)} sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0 }}>
+                                <Badge color="primary" badgeContent={countFilters(c.id)} sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0 }}>
                                   <FilterAltSharpIcon viewBox="0 0 32 32" sx={{ fontSize: 14, '& path': { transform: 'scale(1.333333)' } }} />
                                 </Badge>
                               </IconButton>
@@ -458,7 +459,14 @@ export default function SearchPanel({
           </FormGroup>
       )}
         </AccordionDetails>
-      </Accordion>}
+      </Accordion>
+      {selectedCollections.length > 0 && <Tooltip title={t('clearCollectionsHover')}>
+        <Button size="small" onClick={clearCollections} aria-label={t('clearCollectionsHover')}
+          sx={{ position: 'absolute', top: 0, right: 40, height: 48, minWidth: 0, px: 0, textTransform: 'none', textDecoration: 'underline' }}>
+          {t('reset')}
+        </Button>
+      </Tooltip>}
+      </Box>}
         <Box sx={{ mt: 1 }}>
           <SearchDateSection selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
@@ -517,7 +525,7 @@ export default function SearchPanel({
                   '&:hover': { borderColor: 'text.secondary', bgcolor: 'action.hover' },
                 }}
               >
-                <Badge color="warning" badgeContent={countFilters()}>
+                <Badge color="primary" badgeContent={countFilters()}>
                   <FilterIcon />
                 </Badge>
               </Button>
@@ -591,7 +599,7 @@ export default function SearchPanel({
                   '&:hover': { borderColor: 'text.secondary', bgcolor: 'action.hover' },
                 }}
               >
-                <Badge color="warning" badgeContent={countFilters()}>
+                <Badge color="primary" badgeContent={countFilters()}>
                   <FilterIcon />
                 </Badge>
               </Button>

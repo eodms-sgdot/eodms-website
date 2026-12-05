@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { Box, Button, Slider, Typography } from '@mui/material';
+import { Box, Slider, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { AppContext } from '../../AppContext';
 import type { STACCollection } from '../../types';
@@ -46,14 +46,7 @@ export default function CollectionTimelinePicker({
 
   return (
     <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 1 }}>
-        <Typography variant="body2">{t('timelineRange')}</Typography>
-        <Button size="small" aria-label={t('resetTimeRange')} title={t('resetTimeRange')}
-          onClick={() => { setDragScale(null); setStartDate(''); setEndDate(''); }}
-          sx={{ minWidth: 0, p: 0, textTransform: 'none', textDecoration: 'underline' }}>
-          {t('reset')}
-        </Button>
-      </Box>
+      <Typography variant="body2">{t('timelineRange')}</Typography>
       <Box>
         <Slider
           min={scale.start}

@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, IconButton, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, IconButton, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
@@ -78,9 +78,10 @@ export default function NaplSearchPanel({
             startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
           <Accordion expanded={filtersOpen && canFilter} onChange={(_, expanded) => setFiltersOpen(expanded)} disabled={!canFilter} disableGutters>
             <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="napl-filters-content" id="napl-filters-header">
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
+              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('filters')}</Typography>
-                <Typography variant="caption" color="text.secondary">{filterCount}</Typography>
+                <Chip component="span" size="small" color="primary" label={filterCount}
+                  sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
               </Box>
             </AccordionSummary>
             <AccordionDetails sx={{ pt: 0 }}>
