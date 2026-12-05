@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useContext, useState, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { MapContainer, TileLayer, useMap, GeoJSON, Marker, CircleMarker } from 'react-leaflet';
+import { MapContainer, TileLayer, useMap, GeoJSON, Marker, CircleMarker, Pane } from 'react-leaflet';
 import L, { LatLng, type LeafletEvent } from 'leaflet';
 import 'proj4leaflet';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, GlobalStyles, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
@@ -169,6 +169,24 @@ function ClearAoiController({ trigger, drawnItemsRef }: { trigger?: number, draw
     if (trigger !== previousTrigger.current && trigger) drawnItemsRef.current?.clearLayers();
     previousTrigger.current = trigger;
   }, [trigger, drawnItemsRef]);
+  return null;
+}
+
+function ResultPaneInteractionController() {
+  const map = useMap();
+  useEffect(() => {
+    const pane = map.getPane('stac-results')!;
+    const start = () => pane.classList.add('stac-aoi-tool-active');
+    const stop = () => pane.classList.remove('stac-aoi-tool-active');
+    const startEvents = [L.Draw.Event.DRAWSTART, L.Draw.Event.EDITSTART, L.Draw.Event.DELETESTART];
+    const stopEvents = [L.Draw.Event.DRAWSTOP, L.Draw.Event.EDITSTOP, L.Draw.Event.DELETESTOP];
+    startEvents.forEach(event => map.on(event, start));
+    stopEvents.forEach(event => map.on(event, stop));
+    return () => {
+      startEvents.forEach(event => map.off(event, start));
+      stopEvents.forEach(event => map.off(event, stop));
+    };
+  }, [map]);
   return null;
 }
 
@@ -692,6 +710,7 @@ const FootprintStyles = () => {
       animation: 'stacFootprintIn 450ms cubic-bezier(0.2, 0.8, 0.2, 1.2) both',
       transition: 'fill-opacity 150ms ease, stroke-opacity 150ms ease, stroke-width 150ms ease',
     },
+    '.leaflet-container .stac-aoi-tool-active .leaflet-interactive': { pointerEvents: 'none' },
     '.stac-item-id-chip': { pointerEvents: 'none' },
     '.stac-item-id-chip .stac-item-label': {
       display: 'block',
@@ -1066,6 +1085,8 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
         </DialogActions>
       </Dialog>
 
+      <Pane name="stac-results" pane="overlayPane" style={{ zIndex: 300 }}>
+      <ResultPaneInteractionController />
       {resultLayer === 'footprints' && searchResults.map((item, index) => {
         const isSelected = selectedFootprints.has(item.id);
         const isHovered = item.id === hoveredItem;
@@ -1122,6 +1143,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
           />
         );
       })}
+      </Pane>
 
       {focusedItem && (() => {
         const item = searchResults.find(result => result.id === focusedItem);
