@@ -11,7 +11,8 @@ export default function NaplContactInfo() {
         <Link href="tel:+16139954560">613-995-4560</Link>
         {" / "}
         <Link href="tel:+18002306275">1-800-230-6275</Link>
-        {` ${t("naplContactOr")} `}
+        <br />
+        {`${t("naplContactOr")} `}
         <Link href="mailto:napl-pna@nrcan-rncan.gc.ca">napl-pna@nrcan-rncan.gc.ca</Link>
       </Typography>
       <Typography variant="body2" component="div">

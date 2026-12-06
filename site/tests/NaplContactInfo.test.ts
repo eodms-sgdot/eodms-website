@@ -46,6 +46,7 @@ test('shows localized information and price links alongside the contact details'
     assert.ok(markup.includes(`>${price}</a>`));
     assert.ok(markup.includes('href="tel:+16139954560"'));
     assert.ok(markup.includes('href="mailto:napl-pna@nrcan-rncan.gc.ca"'));
+    assert.match(markup, new RegExp(`>1-800-230-6275</a><br\\s*/>${translations[language].naplContactOr} .*?href="mailto:napl-pna@nrcan-rncan.gc.ca"`));
     assert.ok(!markup.includes('Contact NAPL') && !markup.includes('Communiquer avec la PHNA'));
   }
 });
