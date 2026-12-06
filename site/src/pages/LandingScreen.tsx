@@ -186,7 +186,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     }
     const selector = control === 'location'
       ? '.leaflet-geosearch-bar form'
-      : '.leaflet-draw-draw-polygon, .leaflet-draw-draw-rectangle';
+      : '.stac-aoi-control';
     const elements = Array.from(contentEl?.querySelectorAll(selector) ?? []);
     if (elements.length === 0) {
       console.warn(`Map control not found: ${control}`);
@@ -197,7 +197,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       element.classList.add('stac-instruction-highlight');
     });
     if (isMobile) {
-      const target = control === 'location' ? elements[0].querySelector<HTMLElement>('input') : elements[0];
+      const target = elements[0].querySelector<HTMLElement>(
+        control === 'location' ? 'input' : '.leaflet-draw-draw-polygon',
+      );
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
     }
     const timer = window.setTimeout(() => {

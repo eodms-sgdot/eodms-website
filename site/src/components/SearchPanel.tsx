@@ -9,6 +9,7 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SearchFilterSection from './SearchFilterSection';
 import SearchDateSection from './datepicker/SearchDateSection';
 import SearchSortMenu from './SearchSortMenu';
+import SearchInstructions from './SearchInstructions';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
 import { isCountedFilter } from '../utils/FilterBuilder';
@@ -69,7 +70,7 @@ export interface SearchPanelProps {
   setSortby: (val: string) => void;
   /** Callback to execute a search */
   executeSearch: () => void;
-  /** Highlight a map control referenced by the NAPL instructions. */
+  /** Highlight a map control referenced by the search instructions. */
   onMapControlHint: (control: 'location' | 'draw') => void;
   onClose?: () => void;
 }
@@ -297,6 +298,9 @@ export default function SearchPanel({
         display: "flex", flexDirection: "column", flex: "1 1 auto", overflowY: "auto",
         minHeight: 0, px: 2, py: 2,
       }}>
+      {!fixedCollectionId && <Box sx={{ mb: 1.5 }}>
+        <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />
+      </Box>}
       {!fixedCollectionId && <Box sx={{ position: 'relative' }}>
       <Accordion expanded={collectionsOpen} onChange={(_, expanded) => setCollectionsOpen(expanded)} disableGutters>
         <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="eodms-collections-content" id="eodms-collections-header"

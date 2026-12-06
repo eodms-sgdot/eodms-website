@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { Alert, Box, Button, IconButton, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
+import { Alert, Box, Button, IconButton, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import { AppContext } from '../AppContext';
@@ -9,6 +9,7 @@ import NaplContactInfo from './NaplContactInfo';
 import SearchDateSection from './datepicker/SearchDateSection';
 import SearchFilterSection from './SearchFilterSection';
 import SearchSortMenu from './SearchSortMenu';
+import SearchInstructions from './SearchInstructions';
 
 interface NaplSearchPanelProps {
   collectionId: string;
@@ -52,18 +53,9 @@ export default function NaplSearchPanel({
       <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', pt: onClose ? 5 : 0 }}>
         <NaplWelcome hideHero={Boolean(onClose)} />
         {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>{collectionsError}</Alert>}
-        <Typography variant="body2" sx={{ mx: 2, mt: 1.5 }}>
-          {t('naplSearchInstructions').split(/(\{location\}|\{draw\})/).map((part, index) => {
-            if (part !== '{location}' && part !== '{draw}') return part;
-            const control = part === '{location}' ? 'location' : 'draw';
-            return <Link key={index} component="button" type="button" onClick={() => {
-              onClose?.();
-              onMapControlHint(control);
-            }} sx={{ fontSize: 'inherit', verticalAlign: 'baseline', textAlign: 'inherit' }}>
-              {t(control === 'location' ? 'naplSearchLocationLink' : 'naplSearchDrawLink')}
-            </Link>;
-          })}
-        </Typography>
+        <Box sx={{ mx: 2, mt: 1.5 }}>
+          <SearchInstructions experience="napl" onMapControlHint={onMapControlHint} onClose={onClose} />
+        </Box>
         <Box sx={{ px: 2, pt: 1 }}>
           <ToggleButtonGroup
             exclusive
