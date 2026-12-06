@@ -1,14 +1,13 @@
-import { useContext, useState } from 'react';
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, IconButton, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { useContext } from 'react';
+import { Alert, Box, Button, IconButton, Link, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material';
 import CloseIcon from '@mui/icons-material/Close';
 import SearchIcon from '@mui/icons-material/Search';
 import { AppContext } from '../AppContext';
-import type { FilterValue, STACCollection, STACQueryable } from '../types';
-import { NAPL_THUMBNAIL_FILTER_FIELD } from '../utils/QueryableFilterUtils';
+import type { STACCollection } from '../types';
 import NaplWelcome from './NaplWelcome';
+import NaplContactInfo from './NaplContactInfo';
 import SearchDateSection from './datepicker/SearchDateSection';
-import FilterPanel from './filters/FilterPanel';
+import SearchFilterSection from './SearchFilterSection';
 import SearchSortMenu from './SearchSortMenu';
 
 interface NaplSearchPanelProps {
@@ -19,7 +18,6 @@ interface NaplSearchPanelProps {
   naplOpenData: boolean;
   onNaplOpenDataChange: (openData: boolean) => void;
   filterCount: number;
-  activeFilters: FilterValue[];
   clearFilters: () => void;
   searchTemporal: string;
   setSearchTemporal: (value: string) => void;
@@ -31,29 +29,17 @@ interface NaplSearchPanelProps {
   sortby: string;
   setSortby: (value: string) => void;
   executeSearch: () => void;
+  onMapControlHint: (control: 'location' | 'draw') => void;
   onClose?: () => void;
 }
 
 export default function NaplSearchPanel({
   collectionId, selectedCollections, loading, collectionsError, naplOpenData, onNaplOpenDataChange,
-  filterCount, activeFilters, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
-  setEndDate, supportsSorting, sortby, setSortby, executeSearch, onClose,
+  filterCount, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
+  setEndDate, supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, onClose,
 }: NaplSearchPanelProps) {
   const { t } = useContext(AppContext)!;
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [queryables, setQueryables] = useState(new Map<string, Record<string, STACQueryable>>());
   const canFilter = !loading && selectedCollections.length === 1 && selectedCollections[0].id === collectionId;
-  const filterPreview = activeFilters.map(filter => {
-    const label = filter.fieldKey === NAPL_THUMBNAIL_FILTER_FIELD
-      ? t('thumbnailAvailable')
-      : queryables.get(collectionId)?.[filter.fieldKey]?.title || filter.fieldKey;
-    const value = filter.value;
-    const displayValue = typeof value === 'boolean' ? t(value ? 'trueValue' : 'falseValue')
-      : value === null ? t('nullValue')
-      : Array.isArray(value) ? value.map(bound => bound ?? '…').join(' – ')
-      : typeof value === 'object' ? value.duration : String(value);
-    return `${label} ${filter.operation} ${displayValue}`;
-  }).join(', ');
 
   return (
     <Box id="search-panel" sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, position: 'relative' }} data-tour="collections">
@@ -63,10 +49,21 @@ export default function NaplSearchPanel({
           <CloseIcon fontSize="small" />
         </IconButton>
       )}
-      <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
-        <NaplWelcome />
+      <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', pt: onClose ? 5 : 0 }}>
+        <NaplWelcome hideHero={Boolean(onClose)} />
         {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>{collectionsError}</Alert>}
-        <Typography variant="body2" sx={{ mx: 2, mt: 1.5 }}>{t('naplSearchInstructions')}</Typography>
+        <Typography variant="body2" sx={{ mx: 2, mt: 1.5 }}>
+          {t('naplSearchInstructions').split(/(\{location\}|\{draw\})/).map((part, index) => {
+            if (part !== '{location}' && part !== '{draw}') return part;
+            const control = part === '{location}' ? 'location' : 'draw';
+            return <Link key={index} component="button" type="button" onClick={() => {
+              onClose?.();
+              onMapControlHint(control);
+            }} sx={{ fontSize: 'inherit', verticalAlign: 'baseline', textAlign: 'inherit' }}>
+              {t(control === 'location' ? 'naplSearchLocationLink' : 'naplSearchDrawLink')}
+            </Link>;
+          })}
+        </Typography>
         <Box sx={{ px: 2, pt: 1 }}>
           <ToggleButtonGroup
             exclusive
@@ -76,7 +73,12 @@ export default function NaplSearchPanel({
               if (openData !== null) onNaplOpenDataChange(openData);
             }}
             aria-label={t('naplCollectionMode')}
-            sx={{ width: '100%', '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' } }}
+            sx={{
+              width: '100%',
+              '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
+              '& .MuiToggleButton-root.Mui-selected': { bgcolor: 'primary.main', color: 'primary.contrastText' },
+              '& .MuiToggleButton-root.Mui-selected:hover': { bgcolor: 'primary.dark' },
+            }}
           >
             <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
               {t('naplOpenCollectionShort')}
@@ -90,43 +92,20 @@ export default function NaplSearchPanel({
           <SearchDateSection customAndAnytimeOnly selectedCollections={selectedCollections}
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
             startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
-          <Box sx={{ position: 'relative' }}>
-          <Accordion expanded={filtersOpen && canFilter} onChange={(_, expanded) => setFiltersOpen(expanded)} disabled={!canFilter} disableGutters>
-            <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="napl-filters-content" id="napl-filters-header"
-              sx={filterCount > 0 ? { '& .MuiAccordionSummary-content': { pr: 12 } } : undefined}>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minWidth: 0 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('filters')}</Typography>
-                <Chip component="span" size="small" color="primary" label={filterCount}
-                  sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
-                {!(filtersOpen && canFilter) && filterPreview && (
-                  <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{filterPreview}</Typography>
-                )}
-              </Box>
-            </AccordionSummary>
-            <AccordionDetails sx={{ pt: 0 }}>
-              {filtersOpen && canFilter && <>
-                <FilterPanel inline prioritizeNaplQueryables customAndAnytimeOnly
-                  selectedCollections={selectedCollections} countFilters={() => filterCount}
-                  clearFilters={clearFilters} onClose={() => setFiltersOpen(false)} onQueryablesLoaded={setQueryables} />
-              </>}
-            </AccordionDetails>
-          </Accordion>
-          {filterCount > 0 && <Button size="small" onClick={clearFilters} aria-label={t('resetFilters')} title={t('resetFilters')}
-            sx={{ position: 'absolute', top: 0, right: 40, height: 48, minWidth: 0, px: 0, textTransform: 'none', textDecoration: 'underline' }}>
-            {t('reset')}
-          </Button>}
-          </Box>
+          <SearchFilterSection selectedCollections={selectedCollections} loading={!canFilter}
+            filterCount={filterCount} clearFilters={clearFilters} customAndAnytimeOnly prioritizeNaplQueryables />
+          {supportsSorting && <SearchSortMenu sortby={sortby} setSortby={setSortby} />}
         </Box>
       </Box>
       <Box sx={{
-        display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0, px: 2, py: 1.5, bgcolor: 'action.hover',
+        display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1, flexShrink: 0, px: 2, py: 1.5, bgcolor: 'action.hover',
         boxShadow: theme => theme.palette.mode === 'dark'
           ? '0 -4px 10px rgba(0, 0, 0, 0.4)' : '0 -4px 10px rgba(0, 0, 0, 0.14)',
       }}>
         <Button sx={{ flex: 1 }} variant="contained" startIcon={<SearchIcon />} onClick={executeSearch} data-tour="search-button">
-          {t('search')}
+          {selectedCollections.length === 1 ? t('searchOneCollection') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
         </Button>
-        {supportsSorting && <SearchSortMenu sortby={sortby} setSortby={setSortby} />}
+        <NaplContactInfo />
       </Box>
     </Box>
   );

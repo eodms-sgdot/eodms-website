@@ -1,10 +1,11 @@
 import { Box, Typography } from '@mui/material';
 import { AppContext } from '../AppContext';
 import { useContext } from 'react';
-import NaplContactInfo from './NaplContactInfo';
 
-export default function NaplWelcome() {
+export default function NaplWelcome({ hideHero = false }: { hideHero?: boolean }) {
   const { t } = useContext(AppContext)!;
+
+  if (hideHero) return null;
 
   return (
     <Box
@@ -42,9 +43,6 @@ export default function NaplWelcome() {
             {t('naplWelcomeTitle')}
           </Typography>
         </Box>
-      </Box>
-      <Box sx={{ px: 2, py: 1.5, bgcolor: 'background.paper' }}>
-        <NaplContactInfo />
       </Box>
     </Box>
   );

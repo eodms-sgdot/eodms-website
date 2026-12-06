@@ -675,6 +675,15 @@ const FootprintStyles = () => {
     '.leaflet-container, .leaflet-container .leaflet-draw-actions a, .leaflet-container .leaflet-draw-tooltip': { fontFamily: theme.typography.fontFamily },
     '.stac-location-search-map .leaflet-geosearch-bar': { marginLeft: 60 },
     '.leaflet-container .leaflet-geosearch-bar input': { fontFamily: theme.typography.fontFamily },
+    '@keyframes stacControlHint': {
+      '0%, 100%': { outlineColor: theme.palette.primary.main },
+      '50%': { outlineColor: 'transparent' },
+    },
+    '.stac-location-search-map .stac-instruction-highlight': {
+      outline: `3px solid ${theme.palette.primary.main}`,
+      outlineOffset: 2,
+      animation: 'stacControlHint 0.8s ease-in-out 3',
+    },
     ...(theme.palette.mode === 'dark' ? {
       '.stac-location-search-map .leaflet-geosearch-bar form, .stac-location-search-map .leaflet-geosearch-bar form input, .stac-location-search-map .leaflet-geosearch-bar .results, .stac-location-search-map .leaflet-geosearch-bar button.reset': {
         backgroundColor: theme.palette.background.paper,
@@ -714,6 +723,7 @@ const FootprintStyles = () => {
     '.stac-item-id-chip': { pointerEvents: 'none' },
     '.stac-item-id-chip .stac-item-label': {
       display: 'block',
+      boxSizing: 'border-box',
       width: 'max-content',
       maxWidth: 'min(340px, 70vw)',
       padding: '5px 8px',
@@ -723,7 +733,7 @@ const FootprintStyles = () => {
       font: `700 12px/1.3 ${theme.typography.fontFamily}`,
       overflowWrap: 'anywhere',
     },
-    '.stac-map-action-chip': { display: 'flex', alignItems: 'center', gap: 4, width: 'max-content !important' },
+    '.stac-map-action-chip': { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, width: 'max-content !important', height: 'auto !important' },
     '.stac-map-actions': { pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 4 },
     '.stac-map-primary-actions:empty, .stac-map-extra-actions:empty': { display: 'none' },
     '@keyframes stacSearchPulse': {
@@ -890,6 +900,7 @@ const FootprintStyles = () => {
     },
     '.stac-search-here:hover .chip, .stac-search-here:focus-visible .chip': { filter: 'brightness(1.15)' },
     '@media (prefers-reduced-motion: reduce)': {
+      '.stac-location-search-map .stac-instruction-highlight': { animation: 'none' },
       '.stac-footprint, .stac-search-here .chip, .stac-search-here .pulse': { animation: 'none', transition: 'none' },
     },
   }} />
@@ -955,11 +966,11 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       L.DomEvent.disableScrollPropagation(resultLayerControlRef.current);
     }
   }, []);
-  const handleOpenCoordinateEntry = () => {
+  const handleOpenCoordinateEntry = useCallback(() => {
     setCoordinateValues(['', '']);
     setCoordinateError(false);
     setCoordinateDialogOpen(true);
-  };
+  }, []);
   const handleCoordinateSubmit = () => {
     const coordinates = coordinateValues.map(value => value.trim() === '' ? NaN : Number(value));
     const [longitude, latitude] = coordinates;

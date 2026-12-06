@@ -1,30 +1,26 @@
 import React, { useEffect, useState, useContext, useCallback, useRef } from 'react';
-import { Accordion, AccordionDetails, AccordionSummary, Box, Typography, Checkbox, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Badge, Alert, Snackbar, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Typography, Checkbox, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
 import type { STACCollection } from '../types'; 
 import type { TranslationKey } from '../i18n';
-import FilterIcon from '@mui/icons-material/FilterAlt';
-import FilterAltSharpIcon from '@mui/icons-material/FilterAltSharp';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import FilterPanel from './filters/FilterPanel';
+import SearchFilterSection from './SearchFilterSection';
 import SearchDateSection from './datepicker/SearchDateSection';
 import SearchSortMenu from './SearchSortMenu';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
 import { isCountedFilter } from '../utils/FilterBuilder';
-import Blind from './Blind';
 import SearchIcon from '@mui/icons-material/Search';
-import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import CloseIcon from '@mui/icons-material/Close';
 import NaplWelcome from './NaplWelcome';
+import NaplContactInfo from './NaplContactInfo';
 import NaplSearchPanel from './NaplSearchPanel';
 import EodmsWelcome from './EodmsWelcome';
 import { getCollectionTags } from '../utils/CollectionTags';
 import { isCollectionSelected, toggleCollectionSelection } from '../utils/CollectionSelection';
-import { formatStacSearchUrlForCopy } from '../utils/StacSearchUrl';
 
 /**
  * Properties for the SearchPanel component.
@@ -72,7 +68,8 @@ export interface SearchPanelProps {
   setSortby: (val: string) => void;
   /** Callback to execute a search */
   executeSearch: () => void;
-  getSearchUrl: () => Promise<string>;
+  /** Highlight a map control referenced by the NAPL instructions. */
+  onMapControlHint: (control: 'location' | 'draw') => void;
   onClose?: () => void;
 }
 
@@ -85,16 +82,13 @@ export interface SearchPanelProps {
 export default function SearchPanel({ 
   stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, setSelectedCollections, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortby, setSortby, executeSearch, getSearchUrl, onClose
+  supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, onClose
 }: SearchPanelProps) {
   
   const [collections, setCollections] = useState<STACCollection[]>([]);
   const [loading, setLoading] = useState(false);
-  const [copying, setCopying] = useState(false);
   const [collectionInfoId, setCollectionInfoId] = useState<string | null>(null);
   const [collectionsOpen, setCollectionsOpen] = useState(true);
-  const [inlineFilterCollectionId, setInlineFilterCollectionId] = useState<string | null>(null);
-  const [copyNotice, setCopyNotice] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
   const [collectionsError, setCollectionsError] = useState<{ key: TranslationKey; status?: number } | null>(null);
   const {
     authToken,
@@ -110,7 +104,6 @@ export default function SearchPanel({
     getValidAuthToken,
     t,
   } = useContext(AppContext)!;
-  const [filterButtonEl, setFilterButtonEl] = useState<HTMLButtonElement | null>(null);
 
   // Identifies what the list shows; a refreshed token keeps it, so that refetch runs silently.
   const listKey = `${stacEndpoint}|${!!authToken}|${fixedCollectionId ?? ''}`;
@@ -225,7 +218,6 @@ export default function SearchPanel({
    * and the filters
    */
   const clearCollections = (() => {
-    setInlineFilterCollectionId(null);
     setSelectedCollections([])
     clearFilters();
   });
@@ -237,7 +229,6 @@ export default function SearchPanel({
    * @param collection The checked/unchecked collection
    */
   const toggleCollection = ((collection: STACCollection) => {
-    setInlineFilterCollectionId(null);
     // Without item-search only one collection can be queried, so selecting replaces the selection.
     if(!supportsSearch && !isCollectionSelected(selectedCollections, collection)) {
       setFilters({ [collection.id]: [] });
@@ -271,7 +262,6 @@ export default function SearchPanel({
       naplOpenData={naplOpenData}
       onNaplOpenDataChange={onNaplOpenDataChange}
       filterCount={countFilters(fixedCollectionId)}
-      activeFilters={(filters[fixedCollectionId] ?? []).filter(isCountedFilter)}
       clearFilters={() => clearCollectionFilters(fixedCollectionId)}
       searchTemporal={searchTemporal}
       setSearchTemporal={setSearchTemporal}
@@ -283,35 +273,24 @@ export default function SearchPanel({
       sortby={sortby}
       setSortby={setSortby}
       executeSearch={executeSearch}
+      onMapControlHint={onMapControlHint}
       onClose={onClose}
     />;
   }
 
   return (
-    <Box id="search-panel" sx={{display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative" }} data-tour="collections">
+    <Box id="search-panel" sx={{display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative", pt: onClose ? 5 : 0 }} data-tour="collections">
       {onClose && (
         <IconButton aria-label={t('closeSearchPanel')} onClick={onClose} size="small"
           sx={{ position: 'absolute', top: 4, right: 4, zIndex: 2, color: 'common.white', bgcolor: 'rgba(0, 0, 0, 0.5)', '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.7)' } }}>
           <CloseIcon fontSize="small" />
         </IconButton>
       )}
-      {fixedCollectionId ? <NaplWelcome /> : <>
-        <EodmsWelcome />
-      </>}
+      {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} /> : !onClose && <EodmsWelcome />}
 
       {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}
-
-      <Blind open={Boolean(filterButtonEl)} onClose={() => setFilterButtonEl(null)}>
-        <FilterPanel
-          selectedCollections={selectedCollections}
-          customAndAnytimeOnly={showNaplCollectionToggle}
-          countFilters={countFilters}
-          clearFilters={clearFilters}
-          onClose={() => setFilterButtonEl(null)}
-        />
-      </Blind>
 
       <Box sx={{
         display: "flex", flexDirection: "column", flex: "1 1 auto", overflowY: "auto",
@@ -330,13 +309,6 @@ export default function SearchPanel({
                 {selectedCollections.map(collection => collection.title || collection.id).join(', ')}
               </Typography>
             )}
-            {!collectionsOpen && countFilters() > 0 && (
-              <>
-                <Typography variant="caption" color="text.secondary">{t('filters')}</Typography>
-                <Chip component="span" size="small" color="primary" label={countFilters()}
-                  sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
-              </>
-            )}
           </Box>
         </AccordionSummary>
         <AccordionDetails sx={{ pt: 0, px: 1 }}>
@@ -347,9 +319,7 @@ export default function SearchPanel({
             {collections.map((c) => {
               const tags = getCollectionTags(c);
               const isInfoOpen = collectionInfoId === c.id;
-              const isFilterOpen = inlineFilterCollectionId === c.id;
               const isSelected = isCollectionSelected(selectedCollections, c);
-              const canFilterCollection = selectedCollections.length === 1 && isSelected;
               const collectionName = c.title || c.id;
               const checkboxId = `collection-checkbox-${encodeURIComponent(c.id)}`;
               return (
@@ -375,10 +345,10 @@ export default function SearchPanel({
                     <Box sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
                       <Typography component="label" htmlFor={checkboxId} variant="body2"
                         sx={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere',
-                          fontSize: theme => `calc(${theme.typography.body2.fontSize} - 2pt)`, fontWeight: isSelected ? 600 : 400 }}>
+                          fontWeight: isSelected ? 600 : 400 }}>
                         {collectionName}
                       </Typography>
-                      {(tags.length > 0 || c.description || c.extent?.temporal?.interval?.length) && (
+                      {tags.length > 0 && (
                         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px', minWidth: 0, maxWidth: '100%' }}>
                           {tags.length > 0 && (
                             <Box component="label" htmlFor={checkboxId} sx={{ display: 'flex', flexWrap: 'wrap', gap: '2px' }}>
@@ -390,44 +360,19 @@ export default function SearchPanel({
                               ))}
                             </Box>
                           )}
-                          {c.description && (
-                            <IconButton
-                              size="small"
-                              aria-label={`${t(isInfoOpen ? 'hideDetails' : 'showDetails')}: ${collectionName}`}
-                              aria-expanded={isInfoOpen}
-                              aria-controls={`collection-description-${encodeURIComponent(c.id)}`}
-                              onClick={() => {
-                                setInlineFilterCollectionId(null);
-                                setCollectionInfoId(isInfoOpen ? null : c.id);
-                              }}
-                              sx={{ flexShrink: 0, width: 18, height: 24, p: 0, alignItems: 'center' }}
-                            >
-                              <InfoOutlinedIcon viewBox="0 0 32 32" sx={{ fontSize: 14, '& path': { transform: 'scale(1.333333)' } }} />
-                            </IconButton>
-                          )}
-                          <Tooltip title={t('filtersHover')}>
-                            <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', lineHeight: 0 }}>
-                              <IconButton
-                                size="small"
-                                aria-label={`${t('filtersHover')}: ${collectionName}`}
-                                aria-expanded={isFilterOpen}
-                                aria-controls={`collection-filters-${encodeURIComponent(c.id)}`}
-                                disabled={!canFilterCollection}
-                                onClick={() => {
-                                  setCollectionInfoId(null);
-                                  setInlineFilterCollectionId(isFilterOpen ? null : c.id);
-                                }}
-                                sx={{ flexShrink: 0, width: 18, height: 24, p: 0, alignItems: 'center' }}
-                              >
-                                <Badge color="primary" badgeContent={countFilters(c.id)} sx={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', lineHeight: 0 }}>
-                                  <FilterAltSharpIcon viewBox="0 0 32 32" sx={{ fontSize: 14, '& path': { transform: 'scale(1.333333)' } }} />
-                                </Badge>
-                              </IconButton>
-                            </Box>
-                          </Tooltip>
                         </Box>
                       )}
                     </Box>
+                    {c.description && <IconButton
+                      size="small"
+                      aria-label={`${t(isInfoOpen ? 'hideDetails' : 'showDetails')}: ${collectionName}`}
+                      aria-expanded={isInfoOpen}
+                      aria-controls={`collection-description-${encodeURIComponent(c.id)}`}
+                      onClick={() => setCollectionInfoId(isInfoOpen ? null : c.id)}
+                      sx={{ flexShrink: 0, width: 24, height: 24, p: 0 }}
+                    >
+                      <InfoOutlinedIcon fontSize="small" />
+                    </IconButton>}
                   </Box>
                   {isInfoOpen && c.description && (
                     <Box
@@ -437,21 +382,6 @@ export default function SearchPanel({
                       <Typography variant="caption" color="text.secondary">
                         {c.description}
                       </Typography>
-                    </Box>
-                  )}
-                  {isFilterOpen && canFilterCollection && (
-                    <Box
-                      id={`collection-filters-${encodeURIComponent(c.id)}`}
-                      sx={{ ml: 1, mt: 1, mb: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider' }}
-                    >
-                      <FilterPanel
-                        inline
-                        selectedCollections={selectedCollections}
-                        customAndAnytimeOnly={showNaplCollectionToggle}
-                        countFilters={() => countFilters(c.id)}
-                        clearFilters={() => clearCollectionFilters(c.id)}
-                        onClose={() => setInlineFilterCollectionId(null)}
-                      />
                     </Box>
                   )}
                 </Box>
@@ -473,93 +403,14 @@ export default function SearchPanel({
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
             startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
         </Box>
-      </Box>
-
-      <Divider sx={{ borderColor: 'divider', borderBottomWidth: 2 }} />
-      {showNaplCollectionToggle && (
-        <Typography variant="body2" sx={{ mx: 2, mt: 1.5 }}>
-          {t('naplSearchInstructions')}
-        </Typography>
-      )}
-      {fixedCollectionId && (
-        <Box sx={{ display: 'flex', alignItems: 'center', px: 2, pt: 1, gap: 1.5 }}>
-          {showNaplCollectionToggle && (
-            <ToggleButtonGroup
-              exclusive
-              size="small"
-              value={naplOpenData}
-              onChange={(_, openData: boolean | null) => {
-                if (openData !== null) onNaplOpenDataChange(openData);
-              }}
-              aria-label={t('naplCollectionMode')}
-              sx={{
-                flex: 1,
-                minWidth: 0,
-                '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
-              }}
-            >
-              <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-                {t('naplOpenCollectionShort')}
-              </ToggleButton>
-              <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-                {t('naplPaidCollectionShort')}
-              </ToggleButton>
-            </ToggleButtonGroup>
-          )}
-          <Tooltip title={t("filtersHover")}>
-            <span>
-              <Button
-                aria-label={t('filtersHover')}
-                aria-expanded={inlineFilterCollectionId === fixedCollectionId}
-                aria-controls={`collection-filters-${encodeURIComponent(fixedCollectionId)}`}
-                onClick={() => setInlineFilterCollectionId(previous => previous === fixedCollectionId ? null : fixedCollectionId)}
-                disabled={loading || selectedCollections.length !== 1}
-                variant="outlined"
-                sx={{
-                  width: 40,
-                  minWidth: 40,
-                  height: 40,
-                  p: 0,
-                  flexShrink: 0,
-                  color: 'text.primary',
-                  borderColor: 'divider',
-                  '&:hover': { borderColor: 'text.secondary', bgcolor: 'action.hover' },
-                }}
-              >
-                <Badge color="primary" badgeContent={countFilters()}>
-                  <FilterIcon />
-                </Badge>
-              </Button>
-            </span>
-          </Tooltip>
+        <Box sx={{ mt: 1 }}>
+          <SearchFilterSection selectedCollections={selectedCollections} loading={loading}
+            filterCount={countFilters()} clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
+            customAndAnytimeOnly={showNaplCollectionToggle} prioritizeNaplQueryables={showNaplCollectionToggle} />
         </Box>
-      )}
-      {fixedCollectionId && inlineFilterCollectionId === fixedCollectionId &&
-        selectedCollections.length === 1 && selectedCollections[0].id === fixedCollectionId && (
-        <Box
-          id={`collection-filters-${encodeURIComponent(fixedCollectionId)}`}
-          sx={{ mx: 2, mt: 1, mb: 1, pt: 1, borderTop: '1px solid', borderColor: 'divider',
-            overflowY: 'auto', minHeight: 'min(180px, 40vh)', maxHeight: '40vh', flexShrink: 1 }}
-        >
-          {countFilters(fixedCollectionId) > 0 && (
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <Button size="small" onClick={() => clearCollectionFilters(fixedCollectionId)}
-                aria-label={t('clearFiltersHover')} sx={{ textTransform: 'none' }}>
-                {t('clear')} ({countFilters(fixedCollectionId)})
-              </Button>
-            </Box>
-          )}
-          <FilterPanel
-            inline
-            prioritizeNaplQueryables={showNaplCollectionToggle}
-            selectedCollections={selectedCollections}
-            customAndAnytimeOnly={showNaplCollectionToggle}
-            countFilters={() => countFilters(fixedCollectionId)}
-            clearFilters={() => clearCollectionFilters(fixedCollectionId)}
-            onClose={() => setInlineFilterCollectionId(null)}
-          />
-        </Box>
-      )}
+        {supportsSorting && <Box sx={{ mt: 1 }}>
+          <SearchSortMenu sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />
+        </Box>}
       {showNaplCollectionToggle && !fixedCollectionId && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 2, mt: 1.5 }}>
           <ToggleButtonGroup
@@ -574,6 +425,8 @@ export default function SearchPanel({
               flex: 1,
               minWidth: 0,
               '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
+              '& .MuiToggleButton-root.Mui-selected': { bgcolor: 'primary.main', color: 'primary.contrastText' },
+              '& .MuiToggleButton-root.Mui-selected:hover': { bgcolor: 'primary.dark' },
             }}
           >
             <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
@@ -583,85 +436,22 @@ export default function SearchPanel({
               {t('naplPaidCollectionShort')}
             </ToggleButton>
           </ToggleButtonGroup>
-          <Tooltip title={t("filtersHover")}>
-            <span>
-              <Button
-                onClick={(e) => setFilterButtonEl(e.currentTarget)}
-                disabled={selectedCollections.length !== 1}
-                variant="outlined"
-                sx={{
-                  width: 40,
-                  minWidth: 40,
-                  height: 40,
-                  p: 0,
-                  flexShrink: 0,
-                  color: 'text.primary',
-                  borderColor: 'divider',
-                  '&:hover': { borderColor: 'text.secondary', bgcolor: 'action.hover' },
-                }}
-              >
-                <Badge color="primary" badgeContent={countFilters()}>
-                  <FilterIcon />
-                </Badge>
-              </Button>
-            </span>
-          </Tooltip>
         </Box>
       )}
-      <Box
-        sx={{
-          position: 'relative',
-          zIndex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          flexShrink: 0,
-          gap: 1,
-          px: 2,
-          py: 1.5,
-          bgcolor: 'action.hover',
-          boxShadow: theme => theme.palette.mode === 'dark'
-            ? '0 -4px 10px rgba(0, 0, 0, 0.4)'
-            : '0 -4px 10px rgba(0, 0, 0, 0.14)',
-        }}
-      >
-      <Button
-        variant="contained"
-        startIcon={<SearchIcon />}
-        onClick={executeSearch}
-        sx={{ flexGrow: 1 }}
-        data-tour="search-button"
-      >
-        {t("search")}
-      </Button>
-      {supportsSorting && <SearchSortMenu sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />}
-      {!showNaplCollectionToggle && (
-      <Tooltip title={t('copySearchUrl')}>
-        <span>
-          <IconButton aria-label={t('copySearchUrl')} disabled={copying} onClick={async () => {
-            setCopying(true);
-            try {
-              const url = await getSearchUrl();
-              try {
-                await navigator.clipboard.writeText(formatStacSearchUrlForCopy(url));
-              } catch {
-                throw new Error(t('copySearchUrlFailed'));
-              }
-              setCopyNotice({ message: t('searchUrlCopied'), severity: 'success' });
-            } catch (error) {
-              setCopyNotice({ message: error instanceof Error ? error.message : t('copySearchUrlFailed'), severity: 'error' });
-            } finally {
-              setCopying(false);
-            }
-          }} sx={{ width: 40, height: 40 }}>
-            {copying ? <CircularProgress size={20} /> : <ContentCopyIcon fontSize="small" />}
-          </IconButton>
-        </span>
-      </Tooltip>
-      )}
       </Box>
-      <Snackbar open={!!copyNotice} autoHideDuration={4000} onClose={() => setCopyNotice(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert severity={copyNotice?.severity} onClose={() => setCopyNotice(null)}>{copyNotice?.message}</Alert>
-      </Snackbar>
+      <Divider sx={{ borderColor: 'divider', borderBottomWidth: 2 }} />
+      <Box sx={{
+        position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1,
+        flexShrink: 0, px: 2, py: 1.5, bgcolor: 'action.hover',
+        boxShadow: theme => theme.palette.mode === 'dark'
+          ? '0 -4px 10px rgba(0, 0, 0, 0.4)' : '0 -4px 10px rgba(0, 0, 0, 0.14)',
+      }}>
+        <Button variant="contained" startIcon={<SearchIcon />} onClick={executeSearch}
+          sx={{ flexGrow: 1 }} data-tour="search-button">
+          {selectedCollections.length === 1 ? t('searchOneCollection') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
+        </Button>
+        {fixedCollectionId && <NaplContactInfo />}
+      </Box>
     </Box>
   );
 }

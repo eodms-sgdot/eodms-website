@@ -41,8 +41,8 @@ export default function SearchDateSection({ selectedCollections, searchTemporal,
     <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`${id}-content`} id={`${id}-header`}
       sx={searchTemporal !== 'anytime' ? { '& .MuiAccordionSummary-content': { pr: 12 } } : undefined}>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1, minWidth: 0 }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('dates')}</Typography>
-        {!open && <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{summary}</Typography>}
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('time')}</Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{summary}</Typography>
       </Box>
     </AccordionSummary>
     <AccordionDetails sx={{ pt: 0 }}>

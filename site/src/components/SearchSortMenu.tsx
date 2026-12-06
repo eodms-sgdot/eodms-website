@@ -1,8 +1,6 @@
 import { useContext, useId, useState } from 'react';
-import { IconButton, Menu, MenuItem, Tooltip } from '@mui/material';
-import SortIcon from '@mui/icons-material/Sort';
-import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
-import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
+import { Accordion, AccordionDetails, AccordionSummary, FormControlLabel, Radio, RadioGroup, Typography, Box } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { AppContext } from '../AppContext';
 
 export default function SearchSortMenu({ sortby, setSortby, disabled = false }: {
@@ -11,34 +9,28 @@ export default function SearchSortMenu({ sortby, setSortby, disabled = false }: 
   disabled?: boolean;
 }) {
   const { t } = useContext(AppContext)!;
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const menuId = useId();
+  const [open, setOpen] = useState(false);
+  const id = useId();
   const options = [
     { value: '', label: t('noSort') },
     { value: '-datetime', label: t('newestFirst') },
     { value: '+datetime', label: t('oldestFirst') },
   ];
-  const label = `${t('sortBy')}: ${options.find(option => option.value === sortby)?.label ?? sortby}`;
 
-  return <>
-    <Tooltip title={label}>
-      <span>
-        <IconButton aria-label={label} aria-haspopup="menu" aria-expanded={Boolean(anchor)}
-          aria-controls={anchor ? menuId : undefined} disabled={disabled}
-          onClick={event => setAnchor(event.currentTarget)}
-          sx={{ width: 40, height: 40, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-          {sortby === '-datetime' ? <ArrowDownwardIcon fontSize="small" />
-            : sortby === '+datetime' ? <ArrowUpwardIcon fontSize="small" />
-              : <SortIcon fontSize="small" />}
-        </IconButton>
-      </span>
-    </Tooltip>
-    <Menu id={menuId} anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
-      {options.map(option => <MenuItem key={option.value} role="menuitemradio"
-        aria-checked={sortby === option.value} selected={sortby === option.value}
-        onClick={() => { setSortby(option.value); setAnchor(null); }}>
-        {option.label}
-      </MenuItem>)}
-    </Menu>
-  </>;
+  return <Accordion expanded={open && !disabled} onChange={(_, expanded) => setOpen(expanded)} disabled={disabled} disableGutters>
+    <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`${id}-content`} id={`${id}-header`}>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('sortBy')}</Typography>
+        <Typography variant="caption" color="text.secondary">
+          {disabled ? t('noSort') : options.find(option => option.value === sortby)?.label ?? sortby}
+        </Typography>
+      </Box>
+    </AccordionSummary>
+    <AccordionDetails sx={{ pt: 0 }}>
+      <RadioGroup aria-label={t('sortBy')} value={sortby} onChange={event => setSortby(event.target.value)}>
+        {options.map(option => <FormControlLabel key={option.value} value={option.value}
+          control={<Radio size="small" />} label={option.label} />)}
+      </RadioGroup>
+    </AccordionDetails>
+  </Accordion>;
 }

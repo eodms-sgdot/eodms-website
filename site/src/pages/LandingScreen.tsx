@@ -9,6 +9,8 @@ import ManageSearchIcon from '@mui/icons-material/ManageSearch';
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined';
 import RouteIcon from '@mui/icons-material/Route';
 import GuidanceIcon from '@mui/icons-material/TravelExplore';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatOutlined';
 import { useSearchParams } from 'react-router-dom';
 import { AppContext } from '../AppContext';
@@ -91,6 +93,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const tourSteps = getTourSteps(experience.id === 'napl' ? 'napl' : 'eodms', language);
   
   const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
+  const mapControlHintRef = useRef<{ elements: Element[]; timer: number } | null>(null);
   const [manualTermsOpen, setManualTermsOpen] = useState(false);
   const [overflowAnchor, setOverflowAnchor] = useState<HTMLElement | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
@@ -128,10 +131,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const handleLocationSelected = useCallback((locationBbox: [number, number, number, number]) => {
     replaceBboxAoi(locationBbox.join(','));
   }, [replaceBboxAoi]);
-  const handleAoiImported = (geometry: AoiGeometry, bounds: [number, number, number, number]) => {
+  const handleAoiImported = useCallback((geometry: AoiGeometry, bounds: [number, number, number, number]) => {
     setAoiGeometry(geometry);
     setBbox(bounds.join(','));
-  };
+  }, [setBbox]);
   const searchRequestId = useRef(0);
   const geometryValidityCollections = useRef(new Set<string>());
 
@@ -174,6 +177,42 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     setRightOpen(open);
     if (open && (isMobile || !canShowBothSidePanels())) setLeftOpen(false);
   };
+  const highlightMapControl = (control: 'location' | 'draw') => {
+    const previous = mapControlHintRef.current;
+    if (previous) {
+      window.clearTimeout(previous.timer);
+      previous.elements.forEach(element => element.classList.remove('stac-instruction-highlight'));
+      mapControlHintRef.current = null;
+    }
+    const selector = control === 'location'
+      ? '.leaflet-geosearch-bar form'
+      : '.leaflet-draw-draw-polygon, .leaflet-draw-draw-rectangle';
+    const elements = Array.from(contentEl?.querySelectorAll(selector) ?? []);
+    if (elements.length === 0) {
+      console.warn(`Map control not found: ${control}`);
+      return;
+    }
+    elements.forEach(element => {
+      element.getBoundingClientRect();
+      element.classList.add('stac-instruction-highlight');
+    });
+    if (isMobile) {
+      const target = control === 'location' ? elements[0].querySelector<HTMLElement>('input') : elements[0];
+      if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    }
+    const timer = window.setTimeout(() => {
+      elements.forEach(element => element.classList.remove('stac-instruction-highlight'));
+      mapControlHintRef.current = null;
+    }, 2400);
+    mapControlHintRef.current = { elements, timer };
+  };
+  useEffect(() => () => {
+    const hint = mapControlHintRef.current;
+    if (hint) {
+      window.clearTimeout(hint.timer);
+      hint.elements.forEach(element => element.classList.remove('stac-instruction-highlight'));
+    }
+  }, []);
   const calcResultsDrawerWidth = (): number | string => isMobile
     ? '100%'
     : Math.min(resultsWidth, getMaxResultsWidth());
@@ -546,12 +585,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
   /**
    * Sets focus to a specific item when its footprint is clicked on the map.
-   * Opens the right panel to ensure the item details are visible.
    * * @param {string} id - The unique identifier of the clicked STAC item.
    */
   const handleMapFeatureClick = (id: string) => {
     setFocusedItem(id);
-    showRightPanel(true); 
   };
 
   /**
@@ -890,11 +927,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           </Box>
 
           </Box>
-          <Typography component="div" sx={{
-            textAlign: 'center', fontWeight: 700, fontSize: isMobile ? '0.75rem' : '0.875rem',
+          <Typography component="div" variant="body2" sx={{
+            textAlign: 'center', fontWeight: 700,
             lineHeight: 1.2, px: 0.5, py: 0.5, overflowWrap: 'anywhere',
             '@media (max-width: 480px)': { textWrap: 'balance' },
-            '@media (max-width: 360px)': { fontSize: '0.6875rem' },
           }}>
             {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
           </Typography>
@@ -943,7 +979,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               </Tooltip>
             )}
 
-            <FeedbackControl isMobile={false} hideTrigger open={feedbackOpen} onOpenChange={setFeedbackOpen} />
+            <FeedbackControl isMobile={false} hideTrigger open={feedbackOpen} onOpenChange={setFeedbackOpen} getSearchUrl={getCurrentSearchUrl} />
 
             <PreferencesPanel 
               open={isPreferencesOpen} 
@@ -1084,7 +1120,8 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               onCollectionsLoaded={setAllCollections}
               searchLimit={searchLimit} setSearchLimit={setSearchLimit} searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
               startDate={searchStartDate} setStartDate={setSearchStartDate} endDate={searchEndDate} setEndDate={setSearchEndDate} 
-              supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortby={sortby} setSortby={setSortby} executeSearch={searchWithCurrentAoi} getSearchUrl={getCurrentSearchUrl}
+              supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortby={sortby} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
+              onMapControlHint={highlightMapControl}
               onClose={isMobile ? () => showLeftPanel(false) : undefined}
             />
           </Drawer>
@@ -1146,33 +1183,35 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               }
             />
             {(!isMobile || (!leftOpen && !rightOpen)) && (
-              <Tooltip title={t('toggleSearchPanel')} placement="right">
-                <IconButton aria-label={t('toggleSearchPanel')} aria-expanded={leftOpen} aria-controls="search-panel"
+              <Tooltip title={t(leftOpen ? 'closeSearchPanel' : 'openSearchPanel')} placement="right">
+                <IconButton aria-label={t(leftOpen ? 'closeSearchPanel' : 'openSearchPanel')} aria-expanded={leftOpen} aria-controls="search-panel"
                   onClick={() => showLeftPanel(!leftOpen)}
                   sx={{
                     position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
-                    zIndex: 1001, width: 34, height: 34, borderRadius: 1,
+                    zIndex: 1001, width: 44, height: 36, borderRadius: 1,
                     bgcolor: 'background.paper', color: leftOpen ? 'primary.main' : 'text.secondary', boxShadow: 2,
                     '&:hover': { bgcolor: 'background.paper' },
                   }}>
-                  <GuidanceIcon fontSize="small" />
+                  {leftOpen ? <ChevronLeftIcon fontSize="small" /> : <ChevronRightIcon fontSize="small" />}
+                  <GuidanceIcon sx={{ fontSize: 18 }} />
                 </IconButton>
               </Tooltip>
             )}
             {(!isMobile || (!leftOpen && !rightOpen)) && (
-              <Tooltip title={t('toggleResults')} placement="left">
-                <IconButton aria-label={t('toggleResults')} aria-expanded={rightOpen} aria-controls="results-panel"
+              <Tooltip title={t(rightOpen ? 'closeResultsPanel' : 'openResultsPanel')} placement="left">
+                <IconButton aria-label={t(rightOpen ? 'closeResultsPanel' : 'openResultsPanel')} aria-expanded={rightOpen} aria-controls="results-panel"
                   onClick={() => showRightPanel(!rightOpen)}
                   sx={{
                     position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                    zIndex: 1001, width: 34, height: 34, borderRadius: 1,
+                    zIndex: 1001, width: 44, height: 36, borderRadius: 1,
                     bgcolor: 'background.paper', color: rightOpen ? 'primary.main' : 'text.secondary', boxShadow: 2,
                     '& .MuiBadge-badge': { right: 0, transform: 'translate(0, -50%)' },
                     '&:hover': { bgcolor: 'background.paper' },
                   }}>
                   <Badge badgeContent={loadedResults.length > 0 ? `${loadedResults.length}${discovered.hasMore ? '…' : ''}` : 0} color="secondary">
-                    <ManageSearchIcon fontSize="small" />
+                    <ManageSearchIcon sx={{ fontSize: 18 }} />
                   </Badge>
+                  {rightOpen ? <ChevronRightIcon fontSize="small" /> : <ChevronLeftIcon fontSize="small" />}
                 </IconButton>
               </Tooltip>
             )}
@@ -1191,7 +1230,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           </Box>
           <Drawer variant="persistent" anchor="right" open={rightOpen} sx={{width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <ResultsPanel 
-              results={searchResults} loadedResults={loadedResults} onClose={() => setRightOpen(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
+              results={searchResults} loadedResults={loadedResults} open={rightOpen} onClose={() => setRightOpen(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
               onProcessCart={() => { setOpenBlind('processing'); setIsAuthOpen(false); }}
               isSearching={isSearching} selectedFootprints={selectedFootprints}
               onToggleFootprint={handleToggleFootprint} onSetPageSelection={handleSetPageSelection}

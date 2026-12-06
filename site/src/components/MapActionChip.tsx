@@ -59,7 +59,7 @@ export default function MapActionChip({ id, label, position, onTargetChange, chi
     if (!labelElement || !actionsElement) return;
     const reposition = () => {
       const mapWidth = map.getSize().x;
-      labelElement.style.maxWidth = `${Math.max(24, Math.min(340, mapWidth - actionsElement.offsetWidth - 16))}px`;
+      labelElement.style.maxWidth = `${Math.max(24, Math.min(340, mapWidth - 16))}px`;
       const point = map.latLngToContainerPoint(position);
       if (point.x < 0 || point.x > mapWidth) {
         chipElement.style.setProperty('margin-left', '8px');

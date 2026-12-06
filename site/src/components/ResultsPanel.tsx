@@ -191,6 +191,8 @@ interface ResultsPanelProps {
   /** Array of STAC features to display as cards */
   results: STACItem[];
   loadedResults: STACItem[];
+  /** Whether the results drawer is open */
+  open: boolean;
   /** Callback fired to close the results drawer */
   onClose: () => void;
   /** Callback fired to zoom the map to a specific item's bounds */
@@ -259,6 +261,7 @@ interface ResultsPanelProps {
 export default function ResultsPanel({
   results,
   loadedResults,
+  open,
   onClose,
   onZoom,
   onZoomToResults,
@@ -713,15 +716,15 @@ export default function ResultsPanel({
 
   };
 
-  // Scrolls the list to the focused item when a user clicks a footprint on the map
+  // Keep the focused result visible without scrolling a closed drawer into view.
   useEffect(() => {
-    if (focusedItem) {
+    if (open && focusedItem) {
       const element = document.getElementById(`result-card-${focusedItem}`)
         ?? document.getElementById(`result-row-${focusedItem}`);
       if (element)
         element.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-  }, [focusedItem, view]);
+  }, [focusedItem, view, open]);
 
   const changeView = (next: ResultsView | null) => {
     if (!next) return;

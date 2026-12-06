@@ -69,20 +69,17 @@ export default function EodmsWelcome() {
             alignItems: 'center',
             textAlign: 'center',
             p: 2,
-            pb: 0.25,
+            pb: 1,
             background: 'linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.62) 100%)',
             color: 'common.white',
           }}
         >
           <Typography
-            variant="h5"
+            variant="body2"
             component="h1"
-            sx={{ fontSize: '0.8125rem', fontWeight: 700, lineHeight: 1.15, whiteSpace: 'nowrap' }}
+            sx={{ fontWeight: 700, lineHeight: 1.2 }}
           >
-            {t('eodmsBrandTitle')}
-          </Typography>
-          <Typography variant="caption" component="p" sx={{ mt: 0.25, fontSize: '0.625rem' }}>
-            {t('eodmsWelcomeTitle')}
+            {t('appTitle')}: {t('eodmsWelcomeTitle')}
           </Typography>
         </Box>
       </Box>
