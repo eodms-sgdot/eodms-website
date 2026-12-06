@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
+import { getEodmsCollectionDisplayName } from '../src/utils/CollectionDisplayName.ts';
 
 let server;
 let cacheDir;
@@ -72,6 +73,17 @@ test('timeline exposes a localized reset action even for an invalid range', () =
   };
   assert.match(render(CollectionTimelinePicker, props), /Reset time range and remove both date limits/);
   assert.match(render(CollectionTimelinePicker, props, 'fr'), /Réinitialiser la période et supprimer les deux limites de dates/);
+});
+
+test('timeline uses the EODMS display name in its text and accessible label', () => {
+  const markup = render(CollectionTimelinePicker, {
+    collections: [{ id: 'Radarsat-1-Raw', title: 'Service name', description: '', links: [],
+      extent: { temporal: { interval: [['1980-01-01', '2000-01-01']] } } }],
+    startDate: '', endDate: '', setStartDate: () => {}, setEndDate: () => {},
+    getCollectionDisplayName: getEodmsCollectionDisplayName,
+  });
+  assert.match(markup, />RADARSAT-1 Raw</);
+  assert.match(markup, /aria-label="RADARSAT-1 Raw:/);
 });
 
 test('EODMS collections are expanded on initial render', () => {

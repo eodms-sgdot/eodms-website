@@ -14,7 +14,7 @@ const relativeLabels: Record<string, TranslationKey> = {
 };
 
 export default function SearchDateSection({ selectedCollections, searchTemporal, setSearchTemporal,
-  startDate, setStartDate, endDate, setEndDate, customAndAnytimeOnly = false }: {
+  startDate, setStartDate, endDate, setEndDate, customAndAnytimeOnly = false, getCollectionDisplayName }: {
   selectedCollections: STACCollection[];
   searchTemporal: string;
   setSearchTemporal: (value: string) => void;
@@ -23,6 +23,7 @@ export default function SearchDateSection({ selectedCollections, searchTemporal,
   endDate: string;
   setEndDate: (value: string) => void;
   customAndAnytimeOnly?: boolean;
+  getCollectionDisplayName?: (collection: STACCollection) => string;
 }) {
   const { t } = useContext(AppContext)!;
   const [open, setOpen] = useState(false);
@@ -50,7 +51,7 @@ export default function SearchDateSection({ selectedCollections, searchTemporal,
         searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
         startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate}
         customContent={<CollectionTimelinePicker collections={selectedCollections} startDate={startDate} endDate={endDate}
-          setStartDate={setStartDate} setEndDate={setEndDate} />}
+          setStartDate={setStartDate} setEndDate={setEndDate} getCollectionDisplayName={getCollectionDisplayName} />}
         onChange={() => {}} />}
     </AccordionDetails>
   </Accordion>

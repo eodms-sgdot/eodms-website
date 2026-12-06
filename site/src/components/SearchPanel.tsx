@@ -21,6 +21,7 @@ import NaplSearchPanel from './NaplSearchPanel';
 import EodmsWelcome from './EodmsWelcome';
 import { getCollectionTags } from '../utils/CollectionTags';
 import { isCollectionSelected, toggleCollectionSelection } from '../utils/CollectionSelection';
+import { getEodmsCollectionDisplayName } from '../utils/CollectionDisplayName';
 
 /**
  * Properties for the SearchPanel component.
@@ -306,7 +307,7 @@ export default function SearchPanel({
               sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
             {!collectionsOpen && selectedCollections.length > 0 && (
               <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                {selectedCollections.map(collection => collection.title || collection.id).join(', ')}
+                {selectedCollections.map(getEodmsCollectionDisplayName).join(', ')}
               </Typography>
             )}
           </Box>
@@ -320,7 +321,7 @@ export default function SearchPanel({
               const tags = getCollectionTags(c);
               const isInfoOpen = collectionInfoId === c.id;
               const isSelected = isCollectionSelected(selectedCollections, c);
-              const collectionName = c.title || c.id;
+              const collectionName = getEodmsCollectionDisplayName(c);
               const checkboxId = `collection-checkbox-${encodeURIComponent(c.id)}`;
               return (
                 <Box key={c.id} sx={{ width: '100%' }}>
@@ -354,8 +355,8 @@ export default function SearchPanel({
                             <Box component="label" htmlFor={checkboxId} sx={{ display: 'flex', flexWrap: 'wrap', gap: '2px' }}>
                               {tags.map(tag => (
                                 <Chip key={tag} component="span" size="small" variant="outlined"
-                                  label={tag === 'ceosArd' ? 'CEOS-ARD' : tag === 'sar' ? 'SAR' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
-                                  color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : tag === 'optical' ? 'success' : 'default'}
+                                  label={tag === 'sar' ? 'SAR' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
+                                  color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : 'success'}
                                   sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', '& .MuiChip-label': { px: 0.75 } }} />
                               ))}
                             </Box>
@@ -400,6 +401,7 @@ export default function SearchPanel({
       </Box>}
         <Box sx={{ mt: 1 }}>
           <SearchDateSection selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
+            getCollectionDisplayName={fixedCollectionId ? undefined : getEodmsCollectionDisplayName}
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
             startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
         </Box>

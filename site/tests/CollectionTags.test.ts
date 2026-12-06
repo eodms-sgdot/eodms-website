@@ -23,10 +23,10 @@ test('recognizes aerial photography and optical instruments without collection I
   assert.deepEqual(getCollectionTags({ ...collection, description: 'Multispectral imagery' }), ['optical']);
 });
 
-test('adds CEOS-ARD alongside the sensor type but does not treat all ARD as CEOS-ARD', () => {
-  assert.deepEqual(getCollectionTags({ ...collection, title: 'RADARSAT-1, CEOS-ARD', keywords: ['SAR'] }), ['sar', 'ceosArd']);
-  assert.deepEqual(getCollectionTags({ ...collection, description: 'CEOS Analysis Ready Data', keywords: ['sar'] }), ['sar', 'ceosArd']);
-  assert.deepEqual(getCollectionTags({ ...collection, title: 'Analysis Ready Data' }), []);
+test('does not add a CEOS-ARD badge while preserving sensor badges', () => {
+  assert.deepEqual(getCollectionTags({ ...collection, title: 'RADARSAT-1, CEOS-ARD', keywords: ['SAR'] }), ['sar']);
+  assert.deepEqual(getCollectionTags({ ...collection, description: 'CEOS Analysis Ready Data', keywords: ['optical'] }), ['optical']);
+  assert.deepEqual(getCollectionTags({ ...collection, title: 'CEOS-ARD' }), []);
 });
 
 test('leaves unknown collections untagged and tolerates non-array instrument summaries', () => {

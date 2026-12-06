@@ -12,10 +12,11 @@ interface CollectionTimelinePickerProps {
   endDate: string;
   setStartDate: (value: string) => void;
   setEndDate: (value: string) => void;
+  getCollectionDisplayName?: (collection: STACCollection) => string;
 }
 
 export default function CollectionTimelinePicker({
-  collections, startDate, endDate, setStartDate, setEndDate,
+  collections, startDate, endDate, setStartDate, setEndDate, getCollectionDisplayName,
 }: CollectionTimelinePickerProps) {
   const { t } = useContext(AppContext)!;
   const [dragScale, setDragScale] = useState<CollectionTimelineScale | null>(null);
@@ -72,13 +73,14 @@ export default function CollectionTimelinePicker({
         const segments = getCollectionTimelineSegments(collection, scale);
         const highlights = dateError ? [] : getTimelineHighlightSegments(segments, scale, values[0], values[1]);
         const range = segments.length ? formatRange(collection) : '';
+        const collectionName = getCollectionDisplayName?.(collection) ?? (collection.title || collection.id);
         return (
           <Box key={collection.id} sx={{ mb: 0.75 }}>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 1 }}>
-              <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{collection.title || collection.id}</Typography>
+              <Typography variant="caption" sx={{ overflowWrap: 'anywhere' }}>{collectionName}</Typography>
               <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{range || t('timelineUnavailable')}</Typography>
             </Box>
-            <Box role="img" aria-label={`${collection.title || collection.id}: ${range || t('timelineUnavailable')}${segments.length && !dateError ? `; ${t(highlights.length ? 'timelineCoverageSelected' : 'timelineNoCoverageSelected')}` : ''}`}
+            <Box role="img" aria-label={`${collectionName}: ${range || t('timelineUnavailable')}${segments.length && !dateError ? `; ${t(highlights.length ? 'timelineCoverageSelected' : 'timelineNoCoverageSelected')}` : ''}`}
               sx={{ position: 'relative', height: 7, borderRadius: 1, bgcolor: 'action.hover', overflow: 'hidden' }}>
               {segments.map((segment, index) => (
                 <Box key={index} sx={{

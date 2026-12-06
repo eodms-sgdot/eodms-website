@@ -1230,7 +1230,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           </Box>
           <Drawer variant="persistent" anchor="right" open={rightOpen} sx={{width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <ResultsPanel 
-              results={searchResults} loadedResults={loadedResults} open={rightOpen} onClose={() => setRightOpen(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
+              results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => setRightOpen(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
               onProcessCart={() => { setOpenBlind('processing'); setIsAuthOpen(false); }}
               isSearching={isSearching} selectedFootprints={selectedFootprints}
               onToggleFootprint={handleToggleFootprint} onSetPageSelection={handleSetPageSelection}

@@ -1,6 +1,6 @@
 import type { STACCollection } from '../types';
 
-export type CollectionTag = 'sar' | 'aerial' | 'optical' | 'ceosArd';
+export type CollectionTag = 'sar' | 'aerial' | 'optical';
 
 export function getCollectionTags(collection: STACCollection): CollectionTag[] {
   const text = [collection.title, collection.description, ...(collection.keywords ?? [])].filter(Boolean).join(' ');
@@ -14,6 +14,5 @@ export function getCollectionTags(collection: STACCollection): CollectionTag[] {
   if (isAerial) tags.push('aerial');
   if (!isAerial && (/\boptical\b|\bmultispectral\b|\bhyperspectral\b|\breflectance\b/i.test(text)
     || /\b(?:MSI|OLCI|OLI|ETM\+?|AVHRR|MODIS|VIIRS)\b/i.test(instrumentText))) tags.push('optical');
-  if (/\bCEOS[\s-]+(?:ARD|Analysis[\s-]+Ready[\s-]+Data)\b/i.test(text)) tags.push('ceosArd');
   return tags;
 }

@@ -43,7 +43,7 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { keyframes } from "@emotion/react";
 import CloseIcon from "@mui/icons-material/Close";
 import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
-import type { STACItem } from "../types";
+import type { STACCollection, STACItem } from "../types";
 import { isProcessingItem } from "../utils/ProcessingCollection";
 import { AppContext } from "../AppContext";
 import { getHighlightColor } from "../theme";
@@ -72,6 +72,7 @@ import { getNaplOrderOptions, NaplHttpError, normalizeNaplSelection, submitNaplO
 import type { ExplorerExperience } from "../experiences";
 import NaplContactInfo from "./NaplContactInfo";
 import { loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
+import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 
 const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
 
@@ -191,6 +192,7 @@ interface ResultsPanelProps {
   /** Array of STAC features to display as cards */
   results: STACItem[];
   loadedResults: STACItem[];
+  collections: STACCollection[];
   /** Whether the results drawer is open */
   open: boolean;
   /** Callback fired to close the results drawer */
@@ -261,6 +263,7 @@ interface ResultsPanelProps {
 export default function ResultsPanel({
   results,
   loadedResults,
+  collections,
   open,
   onClose,
   onZoom,
@@ -364,6 +367,11 @@ export default function ResultsPanel({
   const cartItems = useMemo(() => results.filter(i => selectedFootprints.has(i.id)), [results, selectedFootprints]);
   const [cartBusy, setCartBusy] = useState(false);
   const isNaplExperience = experienceId === "napl";
+  const collectionOverrides = useMemo(() => new Map(
+    collections.map(collection => [collection.id, getEodmsCollectionNameOverride(collection)]),
+  ), [collections]);
+  const collectionDisplayName = (id: string) => isNaplExperience ? id
+    : collectionOverrides.get(id) ?? getEodmsCollectionNameOverride({ id }) ?? id;
   const [naplOptions, setNaplOptions] = useState<NaplOrderOptions | null>(null);
   const [naplCartItems, setNaplCartItemsState] = useState<NaplCartEntry[]>(loadNaplCart);
   const naplCartItemsRef = useRef(naplCartItems);
@@ -1304,7 +1312,7 @@ export default function ResultsPanel({
                 </TableCell>
                 {dateKey && <TableCell>{formatCell(dateKey, item.properties?.[dateKey], isNaplExperience)}</TableCell>}
                 <TableCell sx={{ width: 160, maxWidth: 160, overflow: "hidden" }}>
-                  <Tooltip title={`${item.collection} - ${label} - ${t("metadataHover")}`}>
+                  <Tooltip title={`${collectionDisplayName(item.collection)} - ${label} - ${t("metadataHover")}`}>
                     <Link
                       component="button"
                       variant="body2"
@@ -1485,6 +1493,7 @@ export default function ResultsPanel({
             const thumbUrl = buildThumbUrl(item);
             const orderKey:string|null = item.properties?.order_key ? String(item.properties?.order_key) : null;
             const datetime = formatCell(DATE_KEY, item.properties?.[DATE_KEY], isNaplExperience);
+            const collectionName = collectionDisplayName(item.collection);
 
             return (
               <Card
@@ -1512,7 +1521,7 @@ export default function ResultsPanel({
                   size="small"
                   checked={isSelected}
                   onChange={() => handleCartToggle(item)}
-                  slotProps={{ input: { "aria-label": `${t("cart")} - ${item.collection} - ${orderKey ?? item.id}` } }}
+                  slotProps={{ input: { "aria-label": `${t("cart")} - ${collectionName} - ${orderKey ?? item.id}` } }}
                   sx={{
                     position: "absolute", top: 6, right: 6, zIndex: 2,
                     width: 32, height: 32, p: 0.5, borderRadius: 1,
@@ -1552,14 +1561,14 @@ export default function ResultsPanel({
                   }}
                 >
                   <Box sx={{ flex: "1 1 0", minWidth: 0 }}>
-                    <Typography variant="caption" color="text.secondary" component="div" noWrap title={item.collection}>
-                      {item.collection}
+                    <Typography variant="caption" color="text.secondary" component="div" noWrap title={collectionName}>
+                      {collectionName}
                     </Typography>
-                    <Tooltip title={`${item.collection} - ${orderKey ?? item.id} - ${t("metadataHover")}`}>
+                    <Tooltip title={`${collectionName} - ${orderKey ?? item.id} - ${t("metadataHover")}`}>
                       <Link
                         component="button"
                         variant="body2"
-                        aria-label={`${item.collection} - ${orderKey ?? item.id}`}
+                        aria-label={`${collectionName} - ${orderKey ?? item.id}`}
                         onClick={() => setActiveMetadata(item)}
                         sx={{
                           display: "block", width: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -1823,7 +1832,7 @@ export default function ResultsPanel({
             <Box
               component="img"
               src={metadataThumbUrl}
-              alt={`${activeMetadata.collection} - ${activeMetadata.id}`}
+              alt={`${collectionDisplayName(activeMetadata.collection)} - ${activeMetadata.id}`}
               sx={{ display: "block", width: "100%", height: { xs: 180, sm: 240 }, objectFit: "contain", bgcolor: "action.hover", mb: 2 }}
             />
           )}
