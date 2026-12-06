@@ -2,19 +2,13 @@ import { useContext, useId, useState } from 'react';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { AppContext } from '../../AppContext';
-import type { TranslationKey } from '../../i18n';
 import type { STACCollection } from '../../types';
-import { dateRangeError } from '../../utils/PartialDates';
+import { getSearchDateSummary } from '../../utils/SearchDateSummary';
 import CollectionTimelinePicker from './CollectionTimelinePicker';
 import DatePicker from './DatePicker';
 
-const relativeLabels: Record<string, TranslationKey> = {
-  anytime: 'anytime', '1': 'last24Hours', '2': 'last48Hours', '30': 'last30',
-  '90': 'last90', '365': 'last1Year',
-};
-
 export default function SearchDateSection({ selectedCollections, searchTemporal, setSearchTemporal,
-  startDate, setStartDate, endDate, setEndDate, customAndAnytimeOnly = false, getCollectionDisplayName }: {
+  startDate, setStartDate, endDate, setEndDate, customAndAnytimeOnly = false, getCollectionDisplayName, defaultOpen = false }: {
   selectedCollections: STACCollection[];
   searchTemporal: string;
   setSearchTemporal: (value: string) => void;
@@ -24,18 +18,12 @@ export default function SearchDateSection({ selectedCollections, searchTemporal,
   setEndDate: (value: string) => void;
   customAndAnytimeOnly?: boolean;
   getCollectionDisplayName?: (collection: STACCollection) => string;
+  defaultOpen?: boolean;
 }) {
   const { t } = useContext(AppContext)!;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const id = useId();
-  const isOpenBound = (value: string) => !value || value === '..';
-  const summary = searchTemporal === 'custom'
-    ? dateRangeError(startDate, endDate)
-      ? t('invalidDates')
-      : isOpenBound(startDate) && isOpenBound(endDate)
-        ? t('anytime')
-        : `${isOpenBound(startDate) ? '…' : startDate} – ${isOpenBound(endDate) ? '…' : endDate}`
-    : relativeLabels[searchTemporal] ? t(relativeLabels[searchTemporal]) : searchTemporal;
+  const summary = getSearchDateSummary(searchTemporal, startDate, endDate, t);
 
   return <Box sx={{ position: 'relative' }} data-tour="time-picker">
   <Accordion expanded={open} onChange={(_, expanded) => setOpen(expanded)} disableGutters>

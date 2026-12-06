@@ -46,6 +46,7 @@ import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
 import type { STACCollection, STACItem } from "../types";
 import { isProcessingItem } from "../utils/ProcessingCollection";
 import { AppContext } from "../AppContext";
+import PanelHeader, { DialogPanelHeader } from "./PanelHeader";
 import { getHighlightColor } from "../theme";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
@@ -71,7 +72,7 @@ import AssetDownloadButton, { type DownloadableAsset } from "./AssetDownloadButt
 import { getNaplOrderOptions, NaplHttpError, normalizeNaplSelection, submitNaplOrder, type NaplOrderOptions, type NaplOrderSelection } from "../services/NaplOrderService";
 import type { ExplorerExperience } from "../experiences";
 import NaplContactInfo from "./NaplContactInfo";
-import { loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
+import { getNaplCartCounts, loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
 import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 
 const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
@@ -195,6 +196,7 @@ interface ResultsPanelProps {
   collections: STACCollection[];
   /** Whether the results drawer is open */
   open: boolean;
+  compactMobileDrawer?: boolean;
   /** Callback fired to close the results drawer */
   onClose: () => void;
   /** Callback fired to zoom the map to a specific item's bounds */
@@ -265,6 +267,7 @@ export default function ResultsPanel({
   loadedResults,
   collections,
   open,
+  compactMobileDrawer = false,
   onClose,
   onZoom,
   onZoomToResults,
@@ -396,6 +399,7 @@ export default function ResultsPanel({
     TransparencyEnlargement: t("naplTransparencyEnlargement"),
   };
   const naplCartPhotoCounts = new Map<string, number>();
+  const naplCartCounts = getNaplCartCounts(naplCartItems);
   for (const entry of naplCartItems) {
     const count = (naplCartPhotoCounts.get(entry.itemId) ?? 0) + entry.quantity;
     naplCartPhotoCounts.set(entry.itemId, count);
@@ -814,7 +818,15 @@ export default function ResultsPanel({
     return rawUrl;
   }
 
+  const toggleThumbnailAndZoom = (item: STACItem, thumbUrl: string | undefined) => {
+    onZoom(item);
+    onToggleThumbnail(item.id, thumbUrl);
+  };
+
   const metadataThumbUrl = activeMetadata ? buildThumbUrl(activeMetadata) : undefined;
+  const showMetadataOrderActions = !!activeMetadata && (isNaplExperience
+    ? !activeMetadata.assets.product
+    : isOrderingSupported && !!activeMetadata.assets.product);
 
   const getCollectionName = () => {
     const collections = [...new Set(loadedResults.map(item => item.collection))];
@@ -1295,10 +1307,7 @@ export default function ResultsPanel({
                         disabled={!thumbUrl}
                         color={isThumbnailActive ? "success" : "default"}
                         aria-label={isThumbnailActive ? t("hideMapHover") : t("showMapHover")}
-                        onClick={() => {
-                          onZoom(item);
-                          onToggleThumbnail(item.id, thumbUrl);
-                        }}
+                        onClick={() => toggleThumbnailAndZoom(item, thumbUrl)}
                       >
                         {isThumbnailActive ? <ImageIcon fontSize="small" /> : <ImageOutlinedIcon fontSize="small" />}
                       </IconButton>
@@ -1336,17 +1345,11 @@ export default function ResultsPanel({
   };
 
   return (
-    <Box id="results-panel" sx={{ height: "100%", display: "flex", flexDirection: "column" }} data-tour="results-panel">
-      <Box
-        sx={{
-          p: 2,
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          bgcolor: "primary.main",
-          color: "white",
-        }}
-      >
+    <Box id="results-panel" sx={{
+      height: "100%", display: "flex", flexDirection: "column",
+      ...(compactMobileDrawer && { "@media (max-height: 500px)": { overflowY: "auto", "& > *": { flexShrink: 0 } } }),
+    }} data-tour="results-panel">
+      <PanelHeader compactMobileDrawer={compactMobileDrawer}>
         <Box>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <Typography variant="h6">{t("results")}</Typography>
@@ -1392,7 +1395,7 @@ export default function ResultsPanel({
             <CloseIcon />
           </IconButton>
         </Box>
-      </Box>
+      </PanelHeader>
 
       {isNaplExperience && (
         <Box sx={{ px: 2, py: 0.5, borderBottom: 1, borderColor: "divider" }}>
@@ -1460,7 +1463,10 @@ export default function ResultsPanel({
         </Box>
       )}
 
-      <Box sx={{ p: view === "table" && !isSearching && results.length > 0 ? 0 : 1, overflowY: "auto", flexGrow: 1 }}>
+      <Box sx={{
+        p: view === "table" && !isSearching && results.length > 0 ? 0 : 1, overflowY: "auto", flexGrow: 1,
+        ...(compactMobileDrawer && { "@media (max-height: 500px)": { overflowY: "visible", flexGrow: 0 } }),
+      }}>
         {isSearching ? (
           Array.from(new Array(5)).map((_, i) => (
             <Card
@@ -1533,10 +1539,7 @@ export default function ResultsPanel({
                 <Tooltip title={isThumbnailActive ? t("hideMapHover") : t("showMapHover")}>
                   <CardActionArea
                     disabled={!thumbUrl}
-                    onClick={() => {
-                      onZoom(item);
-                      onToggleThumbnail(item.id, thumbUrl);
-                    }}
+                    onClick={() => toggleThumbnailAndZoom(item, thumbUrl)}
                     sx={{
                       outline: isThumbnailActive ? "3px solid" : "none",
                       outlineColor: "success.main",
@@ -1687,15 +1690,25 @@ export default function ResultsPanel({
         </Box>
       )}
 
-      <Dialog open={naplDialogOpen} onClose={() => !naplSubmitting && setNaplDialogOpen(false)} maxWidth="md" fullWidth
+      <Dialog open={naplDialogOpen} onClose={() => !naplSubmitting && setNaplDialogOpen(false)} maxWidth="md" fullWidth aria-labelledby="napl-cart-dialog-title"
         slotProps={{ paper: { sx: { maxWidth: 640 } } }}>
-        <DialogTitle sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1 }}>
-          {t("naplCart")}
-          <IconButton aria-label={t("close")} disabled={naplSubmitting} onClick={() => setNaplDialogOpen(false)}>
+        <DialogPanelHeader id="napl-cart-dialog-heading">
+          <Box component="span" id="napl-cart-dialog-title">{t("naplCart")}</Box>
+          <IconButton aria-label={t("close")} disabled={naplSubmitting} onClick={() => setNaplDialogOpen(false)}
+            sx={{ color: "inherit", width: 44, height: 44, "&.Mui-disabled": { color: "rgba(255,255,255,0.5)" } }}>
             <CloseIcon />
           </IconButton>
-        </DialogTitle>
+        </DialogPanelHeader>
         <DialogContent dividers sx={{ display: "grid", gap: 3, py: 3, px: { xs: 2, sm: 3 } }}>
+          <Typography variant="body2" aria-live="polite" sx={{ bgcolor: "action.hover", borderRadius: 1, px: 1.5, py: 1 }}>
+            {naplCartCounts.entries === 1
+              ? t("naplOrderEntryOne")
+              : t("naplOrderEntryCount").replace("{count}", String(naplCartCounts.entries))}
+            {" · "}
+            {naplCartCounts.copies === 1
+              ? t("naplOrderCopyOne")
+              : t("naplOrderCopyCount").replace("{count}", String(naplCartCounts.copies))}
+          </Typography>
           {naplError && (
             <Alert severity="error" action={naplError.details && <CopyErrorDetailsButton details={naplError.details} />}>
               {naplError.message}
@@ -1775,7 +1788,9 @@ export default function ResultsPanel({
           </Button>
             <Button onClick={() => setNaplDialogOpen(false)} disabled={naplSubmitting}>{t("naplCartContinue")}</Button>
           <Button variant="contained" onClick={() => void handleNaplSubmit()} disabled={naplSubmitting || naplOptionsLoading || !userId || !authToken || !naplSelectionValid}>
-            {naplSubmitting ? <CircularProgress size={18} /> : t("naplOrderAction")}
+            {naplSubmitting ? <CircularProgress size={18} /> : naplCartCounts.entries === 1
+              ? t("naplOrderActionOne")
+              : t("naplOrderActionCount").replace("{count}", String(naplCartCounts.entries))}
           </Button>
         </DialogActions>
       </Dialog>
@@ -1791,7 +1806,7 @@ export default function ResultsPanel({
             <Typography variant="subtitle2">{t("naplOrderSummary")}</Typography>
             {naplConfirmation.orderId && <Typography variant="body2">{t("orderId")}: {naplConfirmation.orderId}</Typography>}
             <Typography variant="body2">{naplConfirmation.items.length} {t("itemId")}{naplConfirmation.items.length === 1 ? "" : "s"}</Typography>
-            <Typography variant="body2">{t("naplTotalQuantity")}: {naplConfirmation.items.reduce((total, item) => total + item.quantity, 0)}</Typography>
+            <Typography variant="body2">{t("naplTotalQuantity")}: {getNaplCartCounts(naplConfirmation.items).copies}</Typography>
             <Box sx={{ display: "grid", gap: 1.5 }}>
               {naplConfirmation.items.map(item => (
                 <Box key={item.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1, overflowWrap: "anywhere" }}>
@@ -1823,29 +1838,49 @@ export default function ResultsPanel({
         onClose={() => setActiveMetadata(null)}
         maxWidth="md"
         fullWidth
+        aria-labelledby="metadata-dialog-title"
+        slotProps={compactMobileDrawer ? {
+          paper: { sx: { m: 1, width: "calc(100% - 16px)", maxHeight: "calc(100% - 16px)" } },
+        } : undefined}
       >
-        <DialogTitle sx={{ bgcolor: "primary.main", color: "white" }}>
-          {t("itemMetadata")}
-        </DialogTitle>
-        <DialogContent dividers>
+        <DialogPanelHeader id="metadata-dialog-heading">
+          <Box component="span" id="metadata-dialog-title">{t("itemMetadata")}</Box>
+          <Box sx={{ display: "flex", flexShrink: 0 }}>
+            {activeMetadata && <Tooltip title={t("copyStacJsonTooltip")}>
+              <IconButton aria-label={t("copyStacJsonAction")} onClick={() => void copyItemSource(activeMetadata)} sx={{ color: "inherit", width: 44, height: 44 }}>
+                <ContentCopyIcon />
+              </IconButton>
+            </Tooltip>}
+            <IconButton aria-label={t("close")} onClick={() => setActiveMetadata(null)} sx={{ color: "inherit", width: 44, height: 44 }}>
+              <CloseIcon />
+            </IconButton>
+          </Box>
+        </DialogPanelHeader>
+        <DialogContent dividers sx={compactMobileDrawer ? { px: 2, minHeight: 0 } : undefined}>
           {metadataThumbUrl && activeMetadata && (
             <Box
               component="img"
               src={metadataThumbUrl}
               alt={`${collectionDisplayName(activeMetadata.collection)} - ${activeMetadata.id}`}
-              sx={{ display: "block", width: "100%", height: { xs: 180, sm: 240 }, objectFit: "contain", bgcolor: "action.hover", mb: 2 }}
+              sx={{ display: "block", width: "100%", height: compactMobileDrawer ? 120 : { xs: 180, sm: 240 }, objectFit: "contain", bgcolor: "action.hover", mb: 2 }}
             />
           )}
-          <Table size="small">
+          <Table size="small" sx={compactMobileDrawer ? {
+            display: "block",
+            "& .MuiTableBody-root, & .MuiTableRow-root, & .MuiTableCell-root": { display: "block", width: "100%", boxSizing: "border-box" },
+            "& .MuiTableRow-root": { borderBottom: 1, borderColor: "divider", py: 0.75 },
+            "& .MuiTableCell-root": { border: 0, px: 0, py: 0, overflowWrap: "anywhere" },
+            "& .MuiTableCell-root:first-of-type": { color: "text.secondary", fontSize: "0.75rem" },
+          } : undefined}>
             <TableBody>
               {activeMetadata && <>
                 <TableRow>
-                  <TableCell sx={{ fontWeight: "bold" }}>{t("uuid")}</TableCell>
+                  <TableCell component="th" scope="row" sx={{ fontWeight: "bold" }}>{t("uuid")}</TableCell>
                   <TableCell>{activeMetadata.id}</TableCell>
                 </TableRow>
                 {activeMetadata.links.find(link => link.rel === "self") && (
                   <TableRow>
-                    <TableCell sx={{ fontWeight: "bold" }}>{t("stacPage")}</TableCell>
+                    <TableCell component="th" scope="row" sx={{ fontWeight: "bold" }}>{t("stacPage")}</TableCell>
                     <TableCell>
                       <Link
                         href={activeMetadata.links.find(link => link.rel === "self")?.href}
@@ -1859,7 +1894,7 @@ export default function ResultsPanel({
                 )}
                 {Object.entries(activeMetadata.properties).map(([k, v]) => (
                   <TableRow key={k}>
-                    <TableCell sx={{ fontWeight: "bold" }}>{k}</TableCell>
+                    <TableCell component="th" scope="row" sx={{ fontWeight: "bold" }}>{k}</TableCell>
                     <TableCell>{String(v)}</TableCell>
                   </TableRow>
                 ))}
@@ -1867,23 +1902,20 @@ export default function ResultsPanel({
             </TableBody>
           </Table>
         </DialogContent>
-        <DialogActions sx={{ justifyContent: "center" }}>
-          {activeMetadata && (isNaplExperience
-            ? !activeMetadata.assets.product
-            : isOrderingSupported && !!activeMetadata.assets.product) && renderOrderActions(activeMetadata)}
-            {activeMetadata && 
-              (<Tooltip title={t("copyStacJsonTooltip")}>
-                <Button variant="contained" startIcon={<ContentCopyIcon />} onClick={() => void copyItemSource(activeMetadata)}>
-                  {t("copyStacJson")}
-                </Button>
-              </Tooltip>
-            )}
-          <Tooltip title={t("close")}>
-            <Button variant="contained" onClick={() => setActiveMetadata(null)}>
-              {t("close")}
-            </Button>
-          </Tooltip>
-        </DialogActions>
+        {showMetadataOrderActions && <DialogActions sx={compactMobileDrawer ? {
+          display: "flex", flexDirection: "column", alignItems: "stretch", gap: 1, p: 1.5,
+          "& > :not(style) ~ :not(style)": { ml: 0 },
+        } : { justifyContent: "center" }}>
+          {activeMetadata && showMetadataOrderActions && (compactMobileDrawer
+            ? <Box sx={{
+              display: "flex", flexWrap: "wrap", gap: 1,
+              "& > .MuiButton-root, & > span": { flex: "1 1 120px", minWidth: 0 },
+              "& > span > .MuiButton-root": { width: "100%" },
+              "& .MuiButton-root": { minHeight: 44, textTransform: "none" },
+              "& > .MuiIconButton-root": { width: 44, height: 44 },
+            }}>{renderOrderActions(activeMetadata)}</Box>
+            : renderOrderActions(activeMetadata))}
+        </DialogActions>}
       </Dialog>
       <Menu open={!!exportMenuEl} anchorEl={exportMenuEl} onClose={() => setExportMenuEl(null)}>
         <MenuItem onClick={() => {
@@ -1926,7 +1958,7 @@ export default function ResultsPanel({
               <span>
                 <IconButton size="small" disabled={!thumbUrl} color={isThumbnailActive ? "success" : "default"}
                   aria-label={thumbnailLabel} aria-pressed={isThumbnailActive}
-                  onClick={() => onToggleThumbnail(item.id, thumbUrl)}>
+                  onClick={() => toggleThumbnailAndZoom(item, thumbUrl)}>
                   {isThumbnailActive ? <ImageIcon fontSize="small" /> : <ImageOutlinedIcon fontSize="small" />}
                 </IconButton>
               </span>

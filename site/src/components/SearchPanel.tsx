@@ -15,7 +15,7 @@ import { fields } from '../session';
 import { isCountedFilter } from '../utils/FilterBuilder';
 import SearchIcon from '@mui/icons-material/Search';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
-import CloseIcon from '@mui/icons-material/Close';
+import { SearchPanelHeader } from './PanelHeader';
 import NaplWelcome from './NaplWelcome';
 import NaplContactInfo from './NaplContactInfo';
 import NaplSearchPanel from './NaplSearchPanel';
@@ -72,6 +72,7 @@ export interface SearchPanelProps {
   executeSearch: () => void;
   /** Highlight a map control referenced by the search instructions. */
   onMapControlHint: (control: 'location' | 'draw') => void;
+  compactMobileDrawer?: boolean;
   onClose?: () => void;
 }
 
@@ -84,7 +85,7 @@ export interface SearchPanelProps {
 export default function SearchPanel({ 
   stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, setSelectedCollections, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, onClose
+  supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose
 }: SearchPanelProps) {
   
   const [collections, setCollections] = useState<STACCollection[]>([]);
@@ -276,21 +277,17 @@ export default function SearchPanel({
       setSortby={setSortby}
       executeSearch={executeSearch}
       onMapControlHint={onMapControlHint}
+      compactMobileDrawer={compactMobileDrawer}
       onClose={onClose}
     />;
   }
 
   return (
-    <Box id="search-panel" sx={{display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative", pt: onClose ? 5 : 0 }} data-tour="collections">
-      {onClose && (
-        <IconButton aria-label={t('closeSearchPanel')} onClick={onClose} size="small"
-          sx={{ position: 'absolute', top: 4, right: 4, zIndex: 2, color: 'common.white', bgcolor: 'rgba(0, 0, 0, 0.5)', '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.7)' } }}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      )}
+    <Box id="search-panel" sx={{display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative" }} data-tour="collections">
+      {onClose && <SearchPanelHeader onClose={onClose} compactMobileDrawer={compactMobileDrawer} />}
       {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} /> : !onClose && <EodmsWelcome />}
 
-      {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
+      {collectionsError && (!onClose || fixedCollectionId) && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}
 
@@ -301,6 +298,9 @@ export default function SearchPanel({
       {!fixedCollectionId && <Box sx={{ mb: 1.5 }}>
         <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />
       </Box>}
+      {collectionsError && onClose && !fixedCollectionId && <Alert severity="error" sx={{ mb: 1 }}>
+        {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
+      </Alert>}
       {!fixedCollectionId && <Box sx={{ position: 'relative' }}>
       <Accordion expanded={collectionsOpen} onChange={(_, expanded) => setCollectionsOpen(expanded)} disableGutters>
         <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="eodms-collections-content" id="eodms-collections-header"
@@ -404,18 +404,21 @@ export default function SearchPanel({
       </Tooltip>}
       </Box>}
         <Box sx={{ mt: 1 }}>
-          <SearchDateSection selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
+          <SearchDateSection
+            selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
             getCollectionDisplayName={fixedCollectionId ? undefined : getEodmsCollectionDisplayName}
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
             startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
         </Box>
         <Box sx={{ mt: 1 }}>
-          <SearchFilterSection selectedCollections={selectedCollections} loading={loading}
+          <SearchFilterSection
+            selectedCollections={selectedCollections} loading={loading}
             filterCount={countFilters()} clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
             customAndAnytimeOnly={showNaplCollectionToggle} prioritizeNaplQueryables={showNaplCollectionToggle} />
         </Box>
         {supportsSorting && <Box sx={{ mt: 1 }}>
-          <SearchSortMenu sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />
+          <SearchSortMenu
+            sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />
         </Box>}
       {showNaplCollectionToggle && !fixedCollectionId && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 2, mt: 1.5 }}>

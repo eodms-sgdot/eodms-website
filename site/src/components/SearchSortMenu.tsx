@@ -3,13 +3,14 @@ import { Accordion, AccordionDetails, AccordionSummary, FormControlLabel, Radio,
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { AppContext } from '../AppContext';
 
-export default function SearchSortMenu({ sortby, setSortby, disabled = false }: {
+export default function SearchSortMenu({ sortby, setSortby, disabled = false, defaultOpen = false }: {
   sortby: string;
   setSortby: (value: string) => void;
   disabled?: boolean;
+  defaultOpen?: boolean;
 }) {
   const { t } = useContext(AppContext)!;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const id = useId();
   const options = [
     { value: '', label: t('noSort') },

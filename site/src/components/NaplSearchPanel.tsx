@@ -1,6 +1,5 @@
 import { useContext } from 'react';
-import { Alert, Box, Button, IconButton, ToggleButton, ToggleButtonGroup } from '@mui/material';
-import CloseIcon from '@mui/icons-material/Close';
+import { Alert, Box, Button, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import { AppContext } from '../AppContext';
 import type { STACCollection } from '../types';
@@ -10,6 +9,7 @@ import SearchDateSection from './datepicker/SearchDateSection';
 import SearchFilterSection from './SearchFilterSection';
 import SearchSortMenu from './SearchSortMenu';
 import SearchInstructions from './SearchInstructions';
+import { SearchPanelHeader } from './PanelHeader';
 
 interface NaplSearchPanelProps {
   collectionId: string;
@@ -31,31 +31,27 @@ interface NaplSearchPanelProps {
   setSortby: (value: string) => void;
   executeSearch: () => void;
   onMapControlHint: (control: 'location' | 'draw') => void;
+  compactMobileDrawer?: boolean;
   onClose?: () => void;
 }
 
 export default function NaplSearchPanel({
   collectionId, selectedCollections, loading, collectionsError, naplOpenData, onNaplOpenDataChange,
   filterCount, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
-  setEndDate, supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, onClose,
+  setEndDate, supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose,
 }: NaplSearchPanelProps) {
   const { t } = useContext(AppContext)!;
   const canFilter = !loading && selectedCollections.length === 1 && selectedCollections[0].id === collectionId;
 
   return (
     <Box id="search-panel" sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, position: 'relative' }} data-tour="collections">
-      {onClose && (
-        <IconButton aria-label={t('closeSearchPanel')} onClick={onClose} size="small"
-          sx={{ position: 'absolute', top: 4, right: 4, zIndex: 2, color: 'common.white', bgcolor: 'rgba(0, 0, 0, 0.5)', '&:hover': { bgcolor: 'rgba(0, 0, 0, 0.7)' } }}>
-          <CloseIcon fontSize="small" />
-        </IconButton>
-      )}
-      <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', pt: onClose ? 5 : 0 }}>
+      {onClose && <SearchPanelHeader onClose={onClose} compactMobileDrawer={compactMobileDrawer} />}
+      <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto' }}>
         <NaplWelcome hideHero={Boolean(onClose)} />
-        {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>{collectionsError}</Alert>}
         <Box sx={{ mx: 2, mt: 1.5 }}>
           <SearchInstructions experience="napl" onMapControlHint={onMapControlHint} onClose={onClose} />
         </Box>
+        {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>{collectionsError}</Alert>}
         <Box sx={{ px: 2, pt: 1 }}>
           <ToggleButtonGroup
             exclusive
@@ -81,12 +77,12 @@ export default function NaplSearchPanel({
           </ToggleButtonGroup>
         </Box>
         <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <SearchDateSection customAndAnytimeOnly selectedCollections={selectedCollections}
+          <Box><SearchDateSection customAndAnytimeOnly selectedCollections={selectedCollections}
             searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
-            startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
-          <SearchFilterSection selectedCollections={selectedCollections} loading={!canFilter}
-            filterCount={filterCount} clearFilters={clearFilters} customAndAnytimeOnly prioritizeNaplQueryables />
-          {supportsSorting && <SearchSortMenu sortby={sortby} setSortby={setSortby} />}
+            startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} /></Box>
+          <Box><SearchFilterSection selectedCollections={selectedCollections} loading={!canFilter}
+            filterCount={filterCount} clearFilters={clearFilters} customAndAnytimeOnly prioritizeNaplQueryables /></Box>
+          {supportsSorting && <Box><SearchSortMenu sortby={sortby} setSortby={setSortby} /></Box>}
         </Box>
       </Box>
       <Box sx={{

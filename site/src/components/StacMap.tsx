@@ -77,6 +77,8 @@ interface StacMapProps {
   focusCanada?: boolean;
   /** Show the location search as an always-visible bar */
   showLocationSearchBar?: boolean;
+  /** Compact map controls while a mobile drawer is open. */
+  compactControls?: boolean;
   /** Dictionary mapping STAC Item IDs to the URL of their active thumbnail image */
   activeThumbnails?: Record<string, string>;
   /** Allow manual rotation of map thumbnails in the NAPL experience. */
@@ -85,6 +87,8 @@ interface StacMapProps {
   onMapActionTargetChange?: MapActionTargetChange;
   /** Controls placed above the map attribution. */
   mapCornerControls?: ReactNode;
+  /** Controls centered above the map attribution. */
+  mapCenterControls?: ReactNode;
   /** Used to clear the current AOI */
   clearAoiTrigger?: number;
   /** Callback for updating the active AOI */
@@ -251,6 +255,39 @@ function ArcticViewConstraints() {
   return null;
 }
 
+function MapSizeObserver({ compact }: { compact: boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    const container = map.getContainer();
+    const attribution = container.querySelector<HTMLElement>('.leaflet-control-attribution');
+    const layerControl = container.querySelector<HTMLElement>('.stac-result-layer-control');
+    const updateSize = () => {
+      const attributionHeight = attribution?.getBoundingClientRect().height ?? 0;
+      const layerControlWidth = layerControl?.getBoundingClientRect().width ?? 0;
+      // Reserve room for the search bar, stacked zoom buttons, attribution, and their gaps.
+      const short = container.clientHeight < 44 + attributionHeight + 10 + 64 + 4;
+      container.style.setProperty('--stac-attribution-height', `${attributionHeight}px`);
+      container.style.setProperty('--stac-layer-control-width', `${layerControlWidth}px`);
+      container.classList.toggle('stac-compact-map', compact || container.clientHeight < 320);
+      container.classList.toggle('stac-short-map', short);
+      container.classList.toggle('stac-short-wide-map', short && container.clientWidth >= 360);
+      map.invalidateSize({ animate: false, pan: false });
+    };
+    const observer = new ResizeObserver(updateSize);
+    observer.observe(container);
+    if (attribution) observer.observe(attribution);
+    if (layerControl) observer.observe(layerControl);
+    updateSize();
+    return () => {
+      observer.disconnect();
+      container.classList.remove('stac-compact-map', 'stac-short-map', 'stac-short-wide-map');
+      container.style.removeProperty('--stac-attribution-height');
+      container.style.removeProperty('--stac-layer-control-width');
+    };
+  }, [compact, map]);
+  return null;
+}
+
 interface MapViewRequest {
   basemap: BaseMap | undefined;
   bounds: StacMapProps['zoomBounds'];
@@ -345,6 +382,7 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
     }
 
     const drawControl = new L.Control.Draw({
+      position: 'bottomleft',
       edit: { featureGroup: drawnItems, remove: true },
       draw: { polyline: false, polygon: { showArea: false }, circle: false, marker: false, circlemarker: false, rectangle: { showArea: false } },
     });
@@ -673,7 +711,32 @@ const FootprintStyles = () => {
   return (
   <GlobalStyles styles={{
     '.leaflet-container, .leaflet-container .leaflet-draw-actions a, .leaflet-container .leaflet-draw-tooltip': { fontFamily: theme.typography.fontFamily },
-    '.stac-location-search-map .leaflet-geosearch-bar': { marginLeft: 60 },
+    '.stac-location-search-map .leaflet-geosearch-bar': {
+      margin: '10px 0 0 10px',
+      width: 'min(400px, calc(100% - var(--stac-layer-control-width, 140px) - 30px))',
+    },
+    '.leaflet-container .leaflet-control-zoom': {
+      border: `2px solid ${theme.palette.divider}`,
+      backgroundClip: 'padding-box',
+    },
+    '.leaflet-container .leaflet-control-zoom a': { width: 30, height: 30, lineHeight: '30px' },
+    '.leaflet-container .leaflet-bottom.leaflet-left .leaflet-control-zoom': {
+      marginBottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
+    },
+    '.stac-center-controls': {
+      position: 'absolute', left: '50%', bottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
+      transform: 'translateX(-50%)', zIndex: 1001,
+    },
+    '@container (max-width: 570px)': {
+      '.stac-compact-map .stac-center-controls': {
+        bottom: 'calc(var(--stac-attribution-height, 0px) + 54px)',
+      },
+    },
+    '@container (max-width: 632px)': {
+      '.stac-short-wide-map .stac-center-controls': {
+        bottom: 'calc(var(--stac-attribution-height, 0px) + 54px)',
+      },
+    },
     '.leaflet-container .leaflet-geosearch-bar input': { fontFamily: theme.typography.fontFamily },
     '@keyframes stacControlHint': {
       '0%, 100%': { outlineColor: theme.palette.primary.main },
@@ -706,9 +769,6 @@ const FootprintStyles = () => {
     } : {}),
     '.stac-result-layer-control': { top: 10, zIndex: 1000 },
     '.stac-location-search-map .stac-result-layer-control': { zIndex: 999 },
-    '@container (max-width: 640px)': {
-      '.stac-location-search-map .stac-result-layer-control': { top: 52 },
-    },
     '@keyframes stacFootprintIn': {
       from: { opacity: 0, transform: 'scale(0.85)' },
       to: { opacity: 1, transform: 'none' },
@@ -782,7 +842,7 @@ const FootprintStyles = () => {
       height: 30,
       lineHeight: '30px',
       borderRadius: 0,
-      borderRight: `1px solid ${theme.palette.divider}`,
+      borderBottom: `1px solid ${theme.palette.divider}`,
       backgroundColor: theme.palette.background.paper,
       color: theme.palette.text.primary,
       backgroundImage: 'none !important',
@@ -844,11 +904,55 @@ const FootprintStyles = () => {
     '.stac-aoi-control .stac-aoi-import-slot': {
       width: 30,
       height: 30,
-      borderRight: `1px solid ${theme.palette.divider}`,
+      borderBottom: `1px solid ${theme.palette.divider}`,
       backgroundColor: theme.palette.background.paper,
+    },
+    '.stac-compact-map .stac-aoi-control, .stac-compact-map .stac-aoi-control .leaflet-draw-toolbar': {
+      flexDirection: 'row',
+    },
+    '.stac-compact-map .leaflet-bottom.leaflet-left .stac-aoi-control': {
+      position: 'absolute',
+      left: 40,
+      bottom: 0,
+      marginBottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
+    },
+    '.stac-compact-map .stac-aoi-control .stac-aoi-import-slot': {
+      borderBottom: 0,
+      boxShadow: `inset -1px 0 ${theme.palette.divider}`,
+    },
+    '.stac-compact-map .stac-aoi-control .leaflet-draw-toolbar > a': {
+      borderBottom: 0,
+      borderRight: `1px solid ${theme.palette.divider}`,
+    },
+    '.stac-compact-map .stac-aoi-control .leaflet-draw-actions': {
+      left: '0 !important',
+      top: 'auto !important',
+      bottom: '30px !important',
+    },
+    '.stac-compact-map .stac-aoi-control .leaflet-draw-section:last-of-type .leaflet-draw-actions': {
+      left: 'auto !important',
+      right: 0,
+    },
+    '.stac-short-wide-map .leaflet-control-zoom': { display: 'flex' },
+    '.stac-short-wide-map .leaflet-control-zoom-in': {
+      borderBottom: 0, borderRight: `1px solid ${theme.palette.divider}`, borderRadius: '2px 0 0 2px',
+    },
+    '.stac-short-wide-map .leaflet-control-zoom-out': { borderRadius: '0 2px 2px 0' },
+    '.stac-short-wide-map .leaflet-bottom.leaflet-left .stac-aoi-control': { left: 70 },
+    '.stac-short-map .leaflet-bottom.leaflet-left': { zIndex: 1001 },
+    '@container (min-width: 600px)': {
+      '.stac-short-wide-map .stac-aoi-control .leaflet-draw-section': { position: 'static' },
+      '.stac-short-wide-map .stac-aoi-control .leaflet-draw-section .leaflet-draw-actions, .stac-short-wide-map .stac-aoi-control .leaflet-draw-section:last-of-type .leaflet-draw-actions': {
+        left: '100% !important', right: 'auto !important', top: '0 !important', bottom: 'auto !important',
+      },
+    },
+    '.stac-location-search-map.stac-short-map:not(.stac-short-wide-map) .leaflet-geosearch-bar': {
+      marginLeft: 54,
+      width: 'min(400px, calc(100% - var(--stac-layer-control-width, 140px) - 74px))',
     },
     '.stac-aoi-control .leaflet-draw-edit-remove': {
       borderRight: 0,
+      borderBottom: 0,
     },
     '.leaflet-draw-toolbar .leaflet-draw-edit-remove': {
       position: 'relative',
@@ -907,7 +1011,7 @@ const FootprintStyles = () => {
   );
 };
 
-function MapCornerControls({ children }: { children: ReactNode }) {
+function MapCornerControls({ children, centered = false }: { children: ReactNode; centered?: boolean }) {
   const map = useMap();
   const [container] = useState(() => {
     const element = L.DomUtil.create('div');
@@ -917,11 +1021,16 @@ function MapCornerControls({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
+    if (centered) {
+      container.classList.add('stac-center-controls');
+      map.getContainer().appendChild(container);
+      return () => { container.remove(); };
+    }
     const control = new L.Control({ position: 'bottomright' });
     control.onAdd = () => container;
     control.addTo(map);
     return () => { control.remove(); };
-  }, [container, map]);
+  }, [centered, container, map]);
 
   return createPortal(children, container);
 }
@@ -939,7 +1048,7 @@ export default function StacMap(props: StacMapProps) {
   return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} thumbnailRotations={thumbnailRotations} />;
 }
 
-function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations }: StacMapProps & {
+function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, compactControls = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, mapCenterControls, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations }: StacMapProps & {
   previousViewRequestRef: React.RefObject<MapViewRequest | null>;
   thumbnailRotations: Map<string, number>;
 }) {
@@ -1021,6 +1130,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       data-tour="map"
     >
       <ZoomControl position="bottomleft" />
+      <MapSizeObserver compact={compactControls} />
       <ArcticViewConstraints />
       { baseMapLayer ? (
         baseMapLayer.type === "tile" ? (
@@ -1043,6 +1153,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       <FootprintDensityController items={searchResults} onDensityChange={handleDensityChange} />
       <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
       {mapCornerControls && <MapCornerControls>{mapCornerControls}</MapCornerControls>}
+      {mapCenterControls && <MapCornerControls centered>{mapCenterControls}</MapCornerControls>}
 
       <div ref={resultLayerControlRef} className="stac-result-layer-control" style={{ position: 'absolute', right: 10 }}>
         <ToggleButtonGroup

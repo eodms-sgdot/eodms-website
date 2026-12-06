@@ -53,11 +53,25 @@ export default function OrderReadyNotifier() {
       autoHideDuration={15000}
       onClose={(_, reason) => { if (reason !== 'clickaway') setReadyOrder(null); }}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+      sx={{ maxWidth: 'calc(100vw - 16px)' }}
     >
       <Alert
         severity="success"
         variant="filled"
         onClose={() => setReadyOrder(null)}
+        sx={{
+          width: '100%', minWidth: 0, maxHeight: 'calc(100vh - 16px)', overflowY: 'auto',
+          '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' },
+          '@media (max-width: 600px)': {
+            display: 'grid',
+            gridTemplateColumns: 'auto minmax(0, 1fr)',
+            gridTemplateAreas: '"icon message" ". action"',
+            columnGap: 1.5,
+            '& .MuiAlert-icon': { gridArea: 'icon', mr: 0 },
+            '& .MuiAlert-message': { gridArea: 'message' },
+            '& .MuiAlert-action': { gridArea: 'action', m: 0, p: 0, justifySelf: 'start' },
+          },
+        }}
         action={readyOrder?.downloadUrl ? (
           <Button
             color="inherit"

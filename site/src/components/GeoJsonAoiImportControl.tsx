@@ -41,10 +41,10 @@ export default function GeoJsonAoiImportControl({ container, onImport }: GeoJson
 
   return createPortal(<>
     <Tooltip title={t('importGeoJsonAoiTooltip')} placement="right" slotProps={{ tooltip: { sx: { whiteSpace: 'pre-line' } } }}>
-      <span>
+      <span style={{ display: 'block' }}>
         <IconButton aria-label={t('importGeoJsonAoi')} disabled={loading} onClick={() => inputRef.current?.click()}
-          sx={{ width: 30, height: 30, borderRadius: 0, bgcolor: 'background.paper', '&:hover': { bgcolor: theme.palette.action.hover } }}>
-          {loading ? <CircularProgress size={18} /> : <FileUploadOutlinedIcon fontSize="small" />}
+          sx={{ width: '100%', height: 30, borderRadius: 0, bgcolor: 'background.paper', color: theme.palette.mode === 'dark' ? '#fff' : '#555', '&:hover': { bgcolor: theme.palette.action.hover } }}>
+          {loading ? <CircularProgress size={18} /> : <FileUploadOutlinedIcon sx={{ fontSize: 16 }} />}
         </IconButton>
       </span>
     </Tooltip>

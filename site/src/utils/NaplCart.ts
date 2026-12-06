@@ -10,6 +10,13 @@ export interface NaplCartEntry {
 
 const STORAGE_KEY = 'napl-order-cart-v1';
 
+export function getNaplCartCounts(entries: ReadonlyArray<Pick<NaplCartEntry, 'quantity'>>) {
+  return {
+    entries: entries.length,
+    copies: entries.reduce((total, entry) => total + entry.quantity, 0),
+  };
+}
+
 export function loadNaplCart(): NaplCartEntry[] {
   try {
     const entries: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');

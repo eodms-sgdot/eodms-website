@@ -8,6 +8,7 @@ import { createServer } from 'vite';
 
 let server;
 let normalizeNaplSelection;
+let getNaplCartCounts;
 let cacheDir;
 
 before(async () => {
@@ -18,6 +19,7 @@ before(async () => {
         optimizeDeps: { noDiscovery: true },
     });
     ({ normalizeNaplSelection } = await server.ssrLoadModule('/src/services/NaplOrderService.ts'));
+    ({ getNaplCartCounts } = await server.ssrLoadModule('/src/utils/NaplCart.ts'));
 });
 
 after(async () => {
@@ -36,6 +38,12 @@ const available = {
         Mosaic: { file_formats: [], image_resolutions: [] },
     },
 };
+
+test('cart counts distinguish order lines from copies', () => {
+    assert.deepEqual(getNaplCartCounts([]), { entries: 0, copies: 0 });
+    assert.deepEqual(getNaplCartCounts([{ quantity: 3 }, { quantity: 4 }]), { entries: 2, copies: 7 });
+    assert.deepEqual(getNaplCartCounts([{ quantity: 1 }]), { entries: 1, copies: 1 });
+});
 
 test('defaults to TIFF where supported and retains explicit compatible options', () => {
     assert.deepEqual(normalizeNaplSelection({ media_type: 'Uncorrected' }, available),

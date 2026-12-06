@@ -114,10 +114,19 @@ thumbnail overlay toggle. NAPL offers the same actions alongside its thumbnail
 rotation control. Map thumbnail opacity defaults to 80% and can be changed in
 Preferences for both experiences; the setting is saved in the browser. Reset on the custom-date timeline clears both date
 limits without leaving custom-date mode.
-The map-edge results control opens or closes the results panel. On mobile, the
-More options menu also provides access while a full-screen panel covers the map.
-Both experiences also have a map-edge control for the search panel. Tour and
-feedback controls sit above the map attribution.
+On desktop, map-edge controls open or close the search and results panels.
+On mobile, circular map buttons open them; the results button appears when
+results are available and shows the loaded count. Search and results open in
+bottom drawers, keeping the map visible; closing a drawer restores the map's
+full space. The More options menu also provides access to both panels. Tour and
+feedback controls sit above the map attribution. Feedback opens in a temporary
+dialog with its close control in the header.
+
+Item metadata opens in a dialog with Copy JSON and Close controls in its header.
+On mobile, fields are stacked in a scrollable content area; available order and
+download actions remain at the bottom. The NAPL order submit button shows the
+number of cart entries, independent of their quantities; the order dialog also
+summarizes the total entries and copies.
 
 In NAPL, the button beside a map thumbnail's item label rotates its image clockwise in 90-degree
 steps within the existing overlay footprint. This changes only the map display;

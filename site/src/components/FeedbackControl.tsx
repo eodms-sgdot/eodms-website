@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Link, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Snackbar, Tooltip } from '@mui/material';
+import { Alert, Box, Dialog, DialogContent, IconButton, Link, List, ListItem, ListItemButton, ListItemIcon, ListItemText, Menu, MenuItem, Snackbar, Tooltip } from '@mui/material';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatOutlined';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
@@ -7,8 +7,10 @@ import ForumOutlinedIcon from '@mui/icons-material/ForumOutlined';
 import BugReportOutlinedIcon from '@mui/icons-material/BugReportOutlined';
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
+import CloseIcon from '@mui/icons-material/Close';
 import { AppContext } from '../AppContext';
 import { formatStacSearchUrlForCopy } from '../utils/StacSearchUrl';
+import { DialogPanelHeader } from './PanelHeader';
 
 const SUPPORT_EMAIL = 'eodms-sgdot@nrcan-rncan.gc.ca';
 
@@ -74,9 +76,15 @@ export default function FeedbackControl({ isMobile, hideTrigger = false, open, o
           </Menu>
         </>
       )}
-      <Dialog open={isOpen} onClose={() => setOpen(false)} aria-labelledby="feedback-title" fullWidth maxWidth="xs">
-        <DialogTitle id="feedback-title">{t('feedback')}</DialogTitle>
-        <DialogContent dividers>
+      <Dialog open={isOpen} onClose={() => setOpen(false)} aria-labelledby="feedback-title" fullWidth maxWidth="xs"
+        slotProps={isMobile ? { paper: { sx: { m: 1, width: 'calc(100% - 16px)', maxHeight: 'calc(100% - 16px)' } } } : undefined}>
+        <DialogPanelHeader id="feedback-heading">
+          <Box component="span" id="feedback-title">{t('feedback')}</Box>
+          <IconButton aria-label={t('close')} onClick={() => setOpen(false)} sx={{ color: 'inherit', width: 44, height: 44 }}>
+            <CloseIcon />
+          </IconButton>
+        </DialogPanelHeader>
+        <DialogContent dividers sx={isMobile ? { px: 2, minHeight: 0 } : undefined}>
           <List disablePadding>
             <ListItemButton component="a" href={`mailto:${SUPPORT_EMAIL}`}>
               <ListItemIcon><EmailOutlinedIcon /></ListItemIcon>
@@ -100,7 +108,6 @@ export default function FeedbackControl({ isMobile, hideTrigger = false, open, o
             </ListItem>
           </List>
         </DialogContent>
-        <DialogActions><Button onClick={() => setOpen(false)}>{t('close')}</Button></DialogActions>
       </Dialog>
       <Snackbar open={!!copyNotice} autoHideDuration={4000} onClose={() => setCopyNotice(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
         <Alert severity={copyNotice?.severity} onClose={() => setCopyNotice(null)}>{copyNotice?.message}</Alert>

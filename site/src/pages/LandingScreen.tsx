@@ -62,6 +62,7 @@ const MIN_MAP_WIDTH = 320;
 const PANEL_RESIZE_BREAKPOINT = DRAWER_WIDTH + MIN_RESULTS_WIDTH + MIN_MAP_WIDTH;
 // Matches useIsMobile's default so the first render agrees with it.
 const MOBILE_BREAKPOINT = 1024;
+const MOBILE_QUERY = `(max-width: ${MOBILE_BREAKPOINT}px), (pointer: coarse) and (hover: none)`;
 
 const barButtonSx = (active: boolean) => ({
   width: 34,
@@ -97,9 +98,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [manualTermsOpen, setManualTermsOpen] = useState(false);
   const [overflowAnchor, setOverflowAnchor] = useState<HTMLElement | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [leftOpen, setLeftOpen] = useState(() => !window.matchMedia(
-    `(max-width: ${MOBILE_BREAKPOINT}px), (pointer: coarse) and (hover: none)`,
-  ).matches);
+  const [leftOpen, setLeftOpen] = useState(() => !window.matchMedia(MOBILE_QUERY).matches);
   const [rightOpen, setRightOpen] = useState(false);
   const [resultsWidth, setResultsWidth] = useState(MIN_RESULTS_WIDTH);
   const [isResizingResults, setIsResizingResults] = useState(false);
@@ -168,7 +167,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const clampResultsWidth = (width: number) =>
     Math.max(MIN_RESULTS_WIDTH, Math.min(width, getMaxResultsWidth()));
 
-  // On phones each panel fills the screen, so only one is open at a time.
+  // Only one mobile drawer can be open at a time.
   const showLeftPanel = (open: boolean) => {
     setLeftOpen(open);
     if (open && (isMobile || !canShowBothSidePanels())) setRightOpen(false);
@@ -177,6 +176,17 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     setRightOpen(open);
     if (open && (isMobile || !canShowBothSidePanels())) setLeftOpen(false);
   };
+  const closeSearchForMobile = useEffectEvent(() => {
+    if (rightOpen) setLeftOpen(false);
+  });
+  useEffect(() => {
+    const mobileQuery = window.matchMedia(MOBILE_QUERY);
+    const handleMobileChange = (event: MediaQueryListEvent) => {
+      if (event.matches) closeSearchForMobile();
+    };
+    mobileQuery.addEventListener('change', handleMobileChange);
+    return () => mobileQuery.removeEventListener('change', handleMobileChange);
+  }, []);
   const highlightMapControl = (control: 'location' | 'draw') => {
     const previous = mapControlHintRef.current;
     if (previous) {
@@ -215,9 +225,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       hint.elements.forEach(element => element.classList.remove('stac-instruction-highlight'));
     }
   }, []);
-  const calcResultsDrawerWidth = (): number | string => isMobile
-    ? '100%'
-    : Math.min(resultsWidth, getMaxResultsWidth());
+  const calcResultsDrawerWidth = () => Math.min(resultsWidth, getMaxResultsWidth());
 
   // Clear all browser data (localStorage and cookies) for tour experience
   const clearBrowserData = () => {
@@ -276,20 +284,6 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     `${t("endpointProcessing")}: /processing/* -> ${endpointMap.eodmsDomain}/processing/*`,
     `${t("endpointNapl")}: /napl/v1/* -> ${endpointMap.eodmsDomain}/napl/v1/*`,
   ].join("\n");
-
-  /**
-   * Calculates the appropriate width for the Search & Result panels
-   * @returns the width to set the panels to
-   */
-  const calcDrawerWidth = (): number | string => {
-    if(isMobile) {
-      // screen.width is the monitor's width, not the viewport's, so narrow desktop windows overflowed.
-      return '100%';
-    }
-    else {
-      return DRAWER_WIDTH
-    }
-  }
 
   const [searchService] = useState(() => new StacSearchService(stacEndpoint, setSupportsSorting, setSupportsSearch));
 
@@ -514,15 +508,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
   /**
    * Updates the zoomBounds, causing the map to zoom to those coordinates
-   * Also closes the Results panel if the App is being viewed via a mobile device
    * @param item The result item to zoom to
    */
   const handleZoom =  (item: STACItem) => {
     setFocusedItem(item.id);
-    if(isMobile) {
-      setRightOpen(false);
-    }
-    
     if (hasUsableItemGeometry(item, geometryValidityCollections.current.has(item.collection))) {
       setZoomBounds(getItemsExtent([item]));
     }
@@ -531,7 +520,6 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const handleZoomToResults = () => {
     const extent = getItemsExtent(mapResults);
     if (!extent) return;
-    if (isMobile) setRightOpen(false);
     setZoomBounds(extent);
   };
 
@@ -569,9 +557,6 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       else {
         next[id] = url;
 
-        if(isMobile) {
-          setRightOpen(false);
-        }
       }
       return next;
     });
@@ -981,7 +966,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               </Tooltip>
             )}
 
-            <FeedbackControl isMobile={false} hideTrigger open={feedbackOpen} onOpenChange={setFeedbackOpen} getSearchUrl={getCurrentSearchUrl} />
+            <FeedbackControl isMobile={isMobile} hideTrigger open={feedbackOpen} onOpenChange={setFeedbackOpen} getSearchUrl={getCurrentSearchUrl} />
 
             <PreferencesPanel 
               open={isPreferencesOpen} 
@@ -1111,10 +1096,14 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       <LoadingMask loading={isSearching} backdropOpacity={0.7} indicator={isSearching ? <LoaderCycle loaders={experience.id === 'napl' ? NAPL_SEARCH_LOADERS : SEARCH_LOADERS} start={searchAnimation} /> : undefined} onCancel={cancelSearch} cancelText={t('cancel')}>
         <Box ref={setContentEl} sx={{
           display: 'flex', flexGrow: 1, overflow: 'hidden', position: 'relative',
+          flexDirection: isMobile ? 'column' : 'row', minHeight: 0,
           cursor: isResizingResults ? 'col-resize' : undefined,
           userSelect: isResizingResults ? 'none' : undefined,
         }}>
-          <Drawer variant="persistent" anchor="left" open={leftOpen} sx={{ width: leftOpen ? calcDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, 4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
+          <Drawer variant="persistent" anchor={isMobile ? 'bottom' : 'left'} open={leftOpen} sx={isMobile ? {
+            order: 1, width: '100%', height: leftOpen ? '65%' : 0, flexShrink: 0, minHeight: 0,
+            '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: 3 },
+          } : { width: leftOpen ? DRAWER_WIDTH : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: DRAWER_WIDTH, position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, 4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <SearchPanel 
               stacEndpoint={stacEndpoint} fixedCollectionId={fixedCollectionId}
               showNaplCollectionToggle={experience.id === 'napl'} naplOpenData={naplOpenData} onNaplOpenDataChange={setNaplOpenData}
@@ -1124,12 +1113,15 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               startDate={searchStartDate} setStartDate={setSearchStartDate} endDate={searchEndDate} setEndDate={setSearchEndDate} 
               supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortby={sortby} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
               onMapControlHint={highlightMapControl}
+              compactMobileDrawer={isMobile}
               onClose={isMobile ? () => showLeftPanel(false) : undefined}
             />
           </Drawer>
+          <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0 }}>
           <Box sx={{ 
-            flexGrow: 1, 
+            flex: '1 1 0',
             minWidth: 0,
+            minHeight: 0,
             position: 'relative',
             '& .leaflet-container': {
               backgroundColor: displayMode == 'dark'
@@ -1167,6 +1159,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={handleLocationSelected} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
               searchResults={mapResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
               hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'} showLocationSearchBar
+              compactControls={isMobile && (leftOpen || rightOpen)}
               activeThumbnails={activeThumbnails} allowThumbnailRotation={experience.id === 'napl'} setBbox={replaceBboxAoi}
               onMapActionTargetChange={handleMapActionTargetChange}
               mapCornerControls={
@@ -1183,8 +1176,26 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
                   </Tooltip>
                 </Box>
               }
+              mapCenterControls={isMobile && !leftOpen && !rightOpen && (
+                <Box sx={{ display: 'flex', gap: 1 }}>
+                  <Tooltip title={t('openSearchPanel')}>
+                    <Fab size="small" color="primary" aria-label={t('openSearchPanel')} aria-controls="search-panel" aria-expanded={false}
+                      onClick={() => showLeftPanel(true)}>
+                      <SearchIcon />
+                    </Fab>
+                  </Tooltip>
+                  {loadedResults.length > 0 && <Tooltip title={t('openResultsPanel')}>
+                    <Fab size="small" color="primary" aria-label={`${t('openResultsPanel')} (${loadedResults.length}${discovered.hasMore ? '…' : ''})`} aria-controls="results-panel" aria-expanded={false}
+                      onClick={() => showRightPanel(true)}>
+                      <Badge badgeContent={`${loadedResults.length}${discovered.hasMore ? '…' : ''}`} color="secondary">
+                        <ManageSearchIcon />
+                      </Badge>
+                    </Fab>
+                  </Tooltip>}
+                </Box>
+              )}
             />
-            {(!isMobile || (!leftOpen && !rightOpen)) && (
+            {!isMobile && (
               <Tooltip title={t(leftOpen ? 'closeSearchPanel' : 'openSearchPanel')} placement="right">
                 <IconButton aria-label={t(leftOpen ? 'closeSearchPanel' : 'openSearchPanel')} aria-expanded={leftOpen} aria-controls="search-panel"
                   onClick={() => showLeftPanel(!leftOpen)}
@@ -1199,7 +1210,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
                 </IconButton>
               </Tooltip>
             )}
-            {(!isMobile || (!leftOpen && !rightOpen)) && (
+            {!isMobile && (
               <Tooltip title={t(rightOpen ? 'closeResultsPanel' : 'openResultsPanel')} placement="left">
                 <IconButton aria-label={t(rightOpen ? 'closeResultsPanel' : 'openResultsPanel')} aria-expanded={rightOpen} aria-controls="results-panel"
                   onClick={() => showRightPanel(!rightOpen)}
@@ -1217,22 +1228,15 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
                 </IconButton>
               </Tooltip>
             )}
-            {isMobile && !leftOpen && !rightOpen && (
-              <Fab
-                variant="extended"
-                color="primary"
-                onClick={() => showLeftPanel(true)}
-                sx={{ position: 'absolute', bottom: 28, left: '50%', transform: 'translateX(-50%)', zIndex: 1001, textTransform: 'none' }}
-                data-tour="search-button"
-              >
-                <SearchIcon sx={{ mr: 1 }} />
-                {t('search')}
-              </Fab>
-            )}
           </Box>
-          <Drawer variant="persistent" anchor="right" open={rightOpen} sx={{width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
+          </Box>
+          <Drawer variant="persistent" anchor={isMobile ? 'bottom' : 'right'} open={rightOpen} sx={isMobile ? {
+            order: 1, width: '100%', height: rightOpen ? '65%' : 0, flexShrink: 0, minHeight: 0,
+            '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: 3 },
+          } : { width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <ResultsPanel 
-              results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => setRightOpen(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
+              results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => showRightPanel(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
+              compactMobileDrawer={isMobile}
               onProcessCart={() => { setOpenBlind('processing'); setIsAuthOpen(false); }}
               isSearching={isSearching} selectedFootprints={selectedFootprints}
               onToggleFootprint={handleToggleFootprint} onSetPageSelection={handleSetPageSelection}

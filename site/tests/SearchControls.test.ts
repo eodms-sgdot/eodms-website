@@ -109,6 +109,8 @@ test('both mobile search panels show current summaries in order without the hero
   const eodms = render(SearchPanel, { ...props, selectedCollections: [collection, { id: 'other', links: [] }] });
   const napl = render(SearchPanel, { ...props, fixedCollectionId: 'NAPL', showNaplCollectionToggle: true });
   for (const markup of [eodms, napl]) {
+    assert.match(markup, />Search options<\/h6>/);
+    assert.match(markup, /aria-label="Close Search Panel"/);
     assert.ok(markup.indexOf('>Time</') < markup.indexOf('>Filters</'));
     assert.ok(markup.indexOf('>Filters</') < markup.indexOf('>Sort By</'));
     assert.match(markup, />Anytime</);
@@ -137,6 +139,7 @@ test('both mobile search panels show current summaries in order without the hero
   assert.ok(desktopNapl.indexOf('data-tour="search-button"') < desktopNapl.indexOf('href="tel:+16139954560"'));
   assert.match(render(SearchPanel, { ...props }, 'fr'), /Rechercher dans 1 collection/);
   const frenchEodms = render(SearchPanel, props, 'fr');
+  assert.match(frenchEodms, />Options de recherche<\/h6>/);
   assert.match(frenchEodms, /Pour trouver des données/);
   assert.match(frenchEodms, /<button[^>]*>recherchez une adresse ou un lieu<\/button>/);
   assert.match(frenchEodms, /<button[^>]*>dessinez une zone<\/button>/);
@@ -144,9 +147,11 @@ test('both mobile search panels show current summaries in order without the hero
   const active = { NAPL: [{ fieldKey: 'platform', operation: '=', value: 'test' }] };
   assert.match(render(SearchPanel, props, 'en', active), />1 active</);
   const naplActive = render(SearchPanel, { ...props, fixedCollectionId: 'NAPL', showNaplCollectionToggle: true }, 'fr', active);
+  assert.match(naplActive, />Options de recherche<\/h6>/);
   assert.match(naplActive, />1 actif</);
   assert.match(naplActive, /<button[^>]*>recherchez une adresse ou un lieu<\/button>/);
   assert.match(naplActive, /<button[^>]*>dessinez une zone<\/button>/);
   assert.match(naplActive, />platform = test</);
   assert.match(naplActive, /MuiChip-label[^>]*>1<\/span>/);
 });
+

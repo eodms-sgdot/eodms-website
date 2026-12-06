@@ -8,16 +8,17 @@ import { NAPL_THUMBNAIL_FILTER_FIELD } from '../utils/QueryableFilterUtils';
 import FilterPanel from './filters/FilterPanel';
 
 export default function SearchFilterSection({ selectedCollections, loading, filterCount, clearFilters,
-  customAndAnytimeOnly = false, prioritizeNaplQueryables = false }: {
+  customAndAnytimeOnly = false, prioritizeNaplQueryables = false, defaultOpen = false }: {
   selectedCollections: STACCollection[];
   loading: boolean;
   filterCount: number;
   clearFilters: () => void;
   customAndAnytimeOnly?: boolean;
   prioritizeNaplQueryables?: boolean;
+  defaultOpen?: boolean;
 }) {
   const { t, filters } = useContext(AppContext)!;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [queryables, setQueryables] = useState(new Map<string, Record<string, STACQueryable>>());
   const id = useId();
   const canFilter = !loading && selectedCollections.length === 1;
