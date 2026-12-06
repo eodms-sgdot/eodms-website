@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useContext, useState, useCallback, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { MapContainer, TileLayer, useMap, GeoJSON, Marker, CircleMarker, Pane } from 'react-leaflet';
+import { MapContainer, TileLayer, useMap, GeoJSON, Marker, CircleMarker, Pane, ZoomControl } from 'react-leaflet';
 import L, { LatLng, type LeafletEvent } from 'leaflet';
 import 'proj4leaflet';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, GlobalStyles, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
@@ -1008,6 +1008,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
     <MapContainer
       center={[56.13, -106.34]}
       zoom={4}
+      zoomControl={false}
       zoomSnap={baseMapLayer?.type === "wmts" ? 0 : 1}
       minZoom={0}
       maxZoom={18}
@@ -1019,6 +1020,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       style={{ height: '100%', width: '100%', containerType: showLocationSearchBar ? 'inline-size' : undefined }}
       data-tour="map"
     >
+      <ZoomControl position="bottomleft" />
       <ArcticViewConstraints />
       { baseMapLayer ? (
         baseMapLayer.type === "tile" ? (
