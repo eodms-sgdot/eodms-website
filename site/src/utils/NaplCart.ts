@@ -6,6 +6,7 @@ export interface NaplCartEntry {
   label: string;
   quantity: number;
   options: NaplOrderSelection;
+  startDateTime?: string;
 }
 
 const STORAGE_KEY = 'napl-order-cart-v1';
@@ -27,11 +28,14 @@ export function loadNaplCart(): NaplCartEntry[] {
         || typeof entry.id !== 'string' || !entry.id || ids.has(entry.id)
         || typeof entry.itemId !== 'string' || !entry.itemId || typeof entry.label !== 'string'
         || !entry.options || typeof entry.options.media_type !== 'string'
-        || (entry.options.file_format !== undefined && typeof entry.options.file_format !== 'string')
-        || (entry.options.flight_line_index_map !== undefined
-          && entry.options.flight_line_index_map !== 'PDF' && entry.options.flight_line_index_map !== 'Paper')
+        || (entry.options.formats !== undefined && typeof entry.options.formats !== 'string')
+        || (entry.options.flight_line_index_map !== undefined && typeof entry.options.flight_line_index_map !== 'boolean')
+        || (entry.options.calibration_report !== undefined && typeof entry.options.calibration_report !== 'boolean')
+        || (entry.options.letter_of_certification !== undefined && typeof entry.options.letter_of_certification !== 'boolean')
+        || (entry.options.comment !== undefined && typeof entry.options.comment !== 'string')
         || (entry.quantity !== undefined && (!Number.isInteger(entry.quantity) || entry.quantity < 1 || entry.quantity > 2147483647))
-        || (entry.options.image_resolution !== undefined && !Number.isFinite(entry.options.image_resolution))) return false;
+        || (entry.options.image_resolution !== undefined && !Number.isFinite(entry.options.image_resolution))
+        || (entry.startDateTime !== undefined && typeof entry.startDateTime !== 'string')) return false;
       ids.add(entry.id);
       return true;
     }).slice(0, 100).map(entry => ({ ...entry, quantity: entry.quantity ?? 1 }));

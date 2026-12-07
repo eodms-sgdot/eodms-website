@@ -243,13 +243,13 @@ converted to Paper Print with the corresponding print format when the service
 advertises the new rules. Older services without these rules retain their
 previous all-fields behavior until upgraded.
 
-Each line also has an optional Flight Line Index Map selector: Not requested,
-PDF, or Paper. The selectable formats come from the service's
-`flight_line_index_maps` list; the control is disabled until the service
-advertises this capability. Selections persist in the cart and are copied
-with duplicated lines. The request carries `items[].options.flight_line_index_map`
-only when selected, using `PDF` or `Paper` even in the French UI. The confirmation
-summary shows each line's choice. Older saved lines have no assumed map format.
+Each line also has optional boolean selections: Flight Line Index Map, Calibration Report,
+and Letter of Certification. Each option is either selected (true), not selected (false),
+or not requested (undefined). The service lists available boolean options via
+`flight_line_index_map`, `calibration_report`, and `letter_of_certification` arrays.
+Selections persist in the cart and are copied with duplicated lines. The request carries
+these options only when explicitly selected. The confirmation summary shows each line's
+choice. Older saved lines have no assumed selections.
 
 ## Production Build
 

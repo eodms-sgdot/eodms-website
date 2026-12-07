@@ -29,13 +29,15 @@ after(async () => {
 
 const available = {
     media_types: ['Uncorrected', 'PaperPrint', 'Mosaic'],
-    file_formats: ['JPEG', 'TIFF'],
+    formats: ['Jpeg', 'Tiff'],
     image_resolutions: [800, 1200],
-    flight_line_index_maps: ['PDF', 'Paper'],
+    flight_line_index_map: [true, false],
+    calibration_report: [true, false],
+    letter_of_certification: [true, false],
     media_type_options: {
-        Uncorrected: { file_formats: ['JPEG', 'TIFF'], image_resolutions: [800, 1200] },
-        PaperPrint: { file_formats: ['ContactPrint', 'Enlargement'], image_resolutions: [] },
-        Mosaic: { file_formats: [], image_resolutions: [] },
+        Uncorrected: { formats: ['Jpeg', 'Tiff'], image_resolutions: [800, 1200] },
+        PaperPrint: { formats: ['ContactPrint', 'Enlargement'], image_resolutions: [] },
+        Mosaic: { formats: [], image_resolutions: [] },
     },
 };
 
@@ -47,18 +49,18 @@ test('cart counts distinguish order lines from copies', () => {
 
 test('defaults to TIFF where supported and retains explicit compatible options', () => {
     assert.deepEqual(normalizeNaplSelection({ media_type: 'Uncorrected' }, available),
-        { media_type: 'Uncorrected', file_format: 'TIFF', image_resolution: 800 });
+        { media_type: 'Uncorrected', formats: 'Tiff', image_resolution: 800 });
     assert.deepEqual(normalizeNaplSelection({
-        media_type: 'Uncorrected', file_format: 'JPEG', image_resolution: 1200, flight_line_index_map: 'PDF',
+        media_type: 'Uncorrected', formats: 'Jpeg', image_resolution: 1200, flight_line_index_map: true,
     }, available), {
-        media_type: 'Uncorrected', file_format: 'JPEG', image_resolution: 1200, flight_line_index_map: 'PDF',
+        media_type: 'Uncorrected', formats: 'Jpeg', image_resolution: 1200, flight_line_index_map: true,
     });
 });
 
 test('uses available media-specific formats when TIFF is unavailable', () => {
     assert.deepEqual(normalizeNaplSelection({ media_type: 'PaperPrint' }, available),
-        { media_type: 'PaperPrint', file_format: 'ContactPrint' });
+        { media_type: 'PaperPrint', formats: 'ContactPrint' });
     assert.deepEqual(normalizeNaplSelection({ media_type: 'Mosaic' }, available), { media_type: 'Mosaic' });
     assert.deepEqual(normalizeNaplSelection({ media_type: 'ContactPrint' }, available),
-        { media_type: 'PaperPrint', file_format: 'ContactPrint' });
+        { media_type: 'PaperPrint', formats: 'ContactPrint' });
 });

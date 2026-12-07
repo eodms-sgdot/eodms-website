@@ -111,10 +111,22 @@ const getNaplItemLabel = (
 ) => {
   const roll = item.properties.roll_number;
   const photo = item.properties.photo_number;
+  const dateStr = (item.properties.start_datetime || item.properties.datetime) as string | undefined;
   const hasRoll = roll !== null && roll !== undefined && String(roll).trim() !== "";
   const hasPhoto = photo !== null && photo !== undefined && String(photo).trim() !== "";
-  if (!hasRoll && !hasPhoto) return labels.unavailable;
-  return `${labels.roll} ${hasRoll ? String(roll) : "-"} / ${labels.photo} ${hasPhoto ? String(photo) : "-"}`;
+  let label = `${labels.roll} ${hasRoll ? String(roll) : "-"} / ${labels.photo} ${hasPhoto ? String(photo) : "-"}`;
+  if (!hasRoll && !hasPhoto) label = labels.unavailable;
+  if (dateStr && typeof dateStr === "string") {
+    try {
+      const date = new Date(dateStr);
+      if (!Number.isNaN(date.getTime())) {
+        label += ` · ${date.toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" })}`;
+      }
+    } catch {
+      // ignore invalid dates
+    }
+  }
+  return label;
 };
 
 const readyPulse = keyframes`
@@ -382,6 +394,7 @@ export default function ResultsPanel({
   const [naplDialogOpen, setNaplDialogOpen] = useState(false);
   const [naplOptionsLoading, setNaplOptionsLoading] = useState(false);
   const [naplSubmitting, setNaplSubmitting] = useState(false);
+  const [naplComment, setNaplComment] = useState("");
   const [naplError, setNaplErrorState] = useState<{ message: string; details?: string } | null>(null);
   const setNaplError = (message: string | null, details?: string) => {
     setNaplErrorState(message === null ? null : { message, details });
@@ -412,7 +425,7 @@ export default function ResultsPanel({
   );
   const [naplConfirmation, setNaplConfirmation] = useState<{
     orderId?: string;
-    items: { id: string; label: string; quantity: number; options: NaplOrderSelection }[];
+    items: { id: string; label: string; options: NaplOrderSelection }[];
   } | null>(null);
   const [naplNotice, setNaplNotice] = useState<string | null>(null);
   const [cartError, setCartError] = useState<string | null>(null);
@@ -448,6 +461,15 @@ export default function ResultsPanel({
     }
     return () => { naplSession.current.version += 1; };
   }, [isNaplExperience, naplSessionUser]);
+
+  useEffect(() => {
+    if (naplCartItems.length === 0) {
+      setNaplComment("");
+    } else {
+      const firstItemComment = naplCartItems[0].options.comment ?? "";
+      setNaplComment(firstItemComment);
+    }
+  }, [naplCartItems.length > 0 ? naplCartItems[0].id : null, naplCartItems.length > 0 ? naplCartItems[0].options.comment : ""]);
 
   const needsLogin = (item: STACItem) => !!item.assets.product && !(item.assets.product.href && !item.assets.product["auth:refs"]);
   const cartLoginBlocked = isNaplExperience
@@ -543,15 +565,27 @@ export default function ResultsPanel({
       const options = await getNaplOrderOptions();
       if (sessionVersion !== naplSession.current.version) return;
       setNaplOptions(options);
-      const entries = items.map(item => ({
-        id: crypto.randomUUID(),
-        itemId: item.id,
-        quantity: 1,
-        label: getNaplItemLabel(item, {
-          roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
-        }),
-        options: normalizeNaplSelection({ media_type: options.media_types[0] ?? "" }, options),
-      }));
+      const firstItemOptions = naplCartItems.length > 0 && naplItemOptions[naplCartItems[0].id]
+        ? naplItemOptions[naplCartItems[0].id]
+        : { media_type: options.media_types[0] ?? "" };
+      const entries = items.map(item => {
+        const templateOptions = { ...firstItemOptions };
+        const newItemDate = (item.properties?.start_datetime || item.properties?.datetime) as string | undefined;
+        const isNew1943Photo = newItemDate && new Date(newItemDate) <= new Date("1943-06-30T23:59:59Z");
+        if (isNew1943Photo && templateOptions.image_resolution === 2032) {
+          templateOptions.image_resolution = 1200;
+        }
+        return {
+          id: crypto.randomUUID(),
+          itemId: item.id,
+          quantity: 1,
+          label: getNaplItemLabel(item, {
+            roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
+          }),
+          startDateTime: newItemDate,
+          options: normalizeNaplSelection(templateOptions, options),
+        };
+      });
       setNaplCartItems(previous => [
         ...previous.map(entry => ({ ...entry, options: normalizeNaplSelection(entry.options, options) })),
         ...entries,
@@ -563,17 +597,29 @@ export default function ResultsPanel({
     }
   };
 
+  const is1943OrEarlierPhoto = (cartEntry: NaplCartEntry): boolean => {
+    const dateStr = cartEntry.startDateTime;
+    if (!dateStr) return false;
+    try {
+      const date = new Date(dateStr);
+      return date <= new Date("1943-06-30T23:59:59Z");
+    } catch {
+      return false;
+    }
+  };
+
   const naplSelectionValid = naplCartItems.length > 0 && naplCartItems.length <= 100
     && naplCartItems.every(item => {
       const options = naplItemOptions[item.id];
       const rule = naplOptions?.media_type_options[options.media_type];
-      return Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 2147483647
-        && options && naplOptions?.media_types.includes(options.media_type)
+      const is1943Photo = is1943OrEarlierPhoto(item);
+      return options && naplOptions?.media_types.includes(options.media_type)
         && rule
-        && (rule.file_formats.length ? rule.file_formats.includes(options.file_format ?? "") : options.file_format === undefined)
-        && (rule.image_resolutions.length ? rule.image_resolutions.includes(options.image_resolution ?? 0) : options.image_resolution === undefined)
+        && (rule.formats.length ? rule.formats.includes(options.formats ?? "") : options.formats === undefined)
+        && ((rule.image_resolutions?.length ?? 0) ? rule.image_resolutions!.includes(options.image_resolution ?? 0) : options.image_resolution === undefined)
         && (options.flight_line_index_map === undefined
-          || naplOptions.flight_line_index_maps.includes(options.flight_line_index_map));
+          || typeof options.flight_line_index_map === 'boolean')
+        && !(is1943Photo && options.image_resolution === 2032);
     });
 
   const updateNaplItemOptions = (id: string, patch: Partial<NaplOrderSelection>) => {
@@ -592,7 +638,6 @@ export default function ResultsPanel({
       if (sessionVersion !== naplSession.current.version) return;
       const response = await submitNaplOrder(naplCartItems.map(item => ({
         unique_identifier: item.itemId,
-        quantity: item.quantity,
         options: naplItemOptions[item.id],
       })), token);
       if (sessionVersion !== naplSession.current.version) return;
@@ -603,7 +648,6 @@ export default function ResultsPanel({
         items: naplCartItems.map(item => ({
           id: item.id,
           label: item.label,
-          quantity: item.quantity,
           options: naplItemOptions[item.id],
         })),
       });
@@ -1704,10 +1748,6 @@ export default function ResultsPanel({
             {naplCartCounts.entries === 1
               ? t("naplOrderEntryOne")
               : t("naplOrderEntryCount").replace("{count}", String(naplCartCounts.entries))}
-            {" · "}
-            {naplCartCounts.copies === 1
-              ? t("naplOrderCopyOne")
-              : t("naplOrderCopyCount").replace("{count}", String(naplCartCounts.copies))}
           </Typography>
           {naplError && (
             <Alert severity="error" action={naplError.details && <CopyErrorDetailsButton details={naplError.details} />}>
@@ -1715,6 +1755,28 @@ export default function ResultsPanel({
             </Alert>
           )}
           {naplStorageError && <Alert severity="warning">{t("naplCartStorageError")}</Alert>}
+          {naplOptions?.comment && (
+          <TextField
+            fullWidth
+            multiline
+            rows={2}
+            size="small"
+            label={t("naplComment") || "Comment"}
+            placeholder={t("naplCommentPlaceholder") || "Add optional comment to order..."}
+            value={naplComment}
+            onChange={(e) => {
+              const value = e.target.value.substring(0, naplOptions.comment?.maxLength ?? 250);
+              setNaplComment(value);
+              if (naplCartItems.length > 0) {
+                setNaplCartItems(previous => previous.map((item, idx) =>
+                  idx === 0 ? { ...item, options: { ...item.options, comment: value || undefined } } : item
+                ));
+              }
+            }}
+            disabled={naplSubmitting || naplCartItems.length === 0}
+            helperText={`${naplComment.length}/${naplOptions.comment?.maxLength ?? 250}`}
+          />
+          )}
           {naplOptionsLoading ? <CircularProgress size={24} /> : naplOptions && naplCartItems.map(item => naplItemOptions[item.id] && (
             <Box key={item.id} component="section" aria-labelledby={`napl-entry-${item.id}`}
               sx={{ minWidth: 0, "& + section": { borderTop: 1, borderColor: "divider", pt: 3 } }}>
@@ -1736,45 +1798,68 @@ export default function ResultsPanel({
                 </Tooltip>
               </Box>
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2.5 }}>
-                <TextField size="small" type="number" fullWidth label={t("naplQuantity")} value={item.quantity} disabled={naplSubmitting}
-                  slotProps={{ htmlInput: { min: 1, max: 2147483647, step: 1, "aria-label": `${t("naplQuantity")}: ${item.label}` } }}
-                  onChange={event => {
-                    const quantity = Number(event.target.value);
-                    if (Number.isInteger(quantity) && quantity >= 1 && quantity <= 2147483647) {
-                      setNaplCartItems(previous => previous.map(entry => entry.id === item.id ? { ...entry, quantity } : entry));
-                    }
-                  }} />
                 <TextField select size="small" fullWidth label={t("naplMediaType")} disabled={naplSubmitting}
                   value={naplItemOptions[item.id].media_type} onChange={event => updateNaplItemOptions(item.id, { media_type: event.target.value })}>
                   {naplOptions.media_types.map(value => <MenuItem key={value} value={value}>{naplMediaLabels[value] ?? value}</MenuItem>)}
                 </TextField>
-                {!!naplOptions.media_type_options[item.options.media_type]?.file_formats.length && (
+                {!!naplOptions.media_type_options[item.options.media_type]?.formats.length && (
                 <TextField select size="small" fullWidth label={t("naplFileFormat")}
                   disabled={naplSubmitting}
                   slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-                  value={naplItemOptions[item.id].file_format ?? ""} onChange={event => updateNaplItemOptions(item.id, { file_format: event.target.value })}>
-                  {(naplOptions.media_type_options[item.options.media_type]?.file_formats ?? []).map(value => <MenuItem key={value} value={value}>{value === "ContactPrint" ? t("naplContactPrint") : value === "Enlargement" ? t("naplEnlargement") : value}</MenuItem>)}
+                  value={naplItemOptions[item.id].formats ?? ""} onChange={event => updateNaplItemOptions(item.id, { formats: event.target.value })}>
+                  {(naplOptions.media_type_options[item.options.media_type]?.formats ?? []).map(value => <MenuItem key={value} value={value}>{value === "ContactPrint" ? t("naplContactPrint") : value === "Enlargement" ? t("naplEnlargement") : value}</MenuItem>)}
                 </TextField>
                 )}
-                {!!naplOptions.media_type_options[item.options.media_type]?.image_resolutions.length && (
+                {!!(naplOptions.media_type_options[item.options.media_type]?.image_resolutions?.length) && (
+                <>
                 <TextField select size="small" fullWidth label={t("naplImageResolution")}
                   disabled={naplSubmitting}
                   slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
                   value={naplItemOptions[item.id].image_resolution === undefined ? "" : String(naplItemOptions[item.id].image_resolution)} onChange={event => updateNaplItemOptions(item.id, { image_resolution: Number(event.target.value) })}>
-                  {(naplOptions.media_type_options[item.options.media_type]?.image_resolutions ?? []).map(value => <MenuItem key={value} value={String(value)}>{value}</MenuItem>)}
+                  {(naplOptions.media_type_options[item.options.media_type]?.image_resolutions ?? []).map(value => (
+                    <MenuItem key={value} value={String(value)} disabled={is1943OrEarlierPhoto(item) && value === 2032}>
+                      {value}
+                      {is1943OrEarlierPhoto(item) && value === 2032 ? ` (${t("naplDpiNotAllowed") || "not allowed"})` : ""}
+                    </MenuItem>
+                  ))}
                 </TextField>
+                {is1943OrEarlierPhoto(item) && <Typography variant="caption" sx={{ gridColumn: "1 / -1", color: "text.secondary" }}>
+                  {t("napl1943DpiRestriction") || "2032 DPI is not available for photos from June 30, 1943 or earlier."}
+                </Typography>}
+                </>
                 )}
-                {naplOptions.flight_line_index_maps.length > 0 && (
-                <TextField select size="small" fullWidth label={t("naplFlightLineIndexMap")}
-                  sx={{ gridColumn: "1 / -1" }} disabled={naplSubmitting}
-                  slotProps={{ inputLabel: { shrink: true }, select: { displayEmpty: true } }}
-                  value={naplItemOptions[item.id].flight_line_index_map ?? ""}
-                  onChange={event => updateNaplItemOptions(item.id, {
-                    flight_line_index_map: event.target.value === "PDF" || event.target.value === "Paper" ? event.target.value : undefined,
-                  })}>
-                  <MenuItem value="">{t("naplMapNotRequested")}</MenuItem>
-                  {naplOptions.flight_line_index_maps.map(value => <MenuItem key={value} value={value}>{value === "Paper" ? t("naplMapPaper") : value}</MenuItem>)}
-                </TextField>
+                {(naplOptions.flight_line_index_map.length > 0 || naplOptions.calibration_report.length > 0 || naplOptions.letter_of_certification.length > 0) && (
+                <Box sx={{ display: "flex", gap: 1, gridColumn: "1 / -1", alignItems: "center" }}>
+                  <ButtonGroup size="small" disabled={naplSubmitting}>
+                    {naplOptions.flight_line_index_map.length > 0 && (
+                    <Button
+                      variant={naplItemOptions[item.id].flight_line_index_map === true ? "contained" : "outlined"}
+                      onClick={() => updateNaplItemOptions(item.id, { flight_line_index_map: naplItemOptions[item.id].flight_line_index_map === true ? undefined : true })}
+                      sx={{ textTransform: 'none', fontSize: '0.75rem', px: 1.5 }}
+                    >
+                      {t("naplFlightLineIndexMap")}
+                    </Button>
+                    )}
+                    {naplOptions.calibration_report.length > 0 && (
+                    <Button
+                      variant={naplItemOptions[item.id].calibration_report === true ? "contained" : "outlined"}
+                      onClick={() => updateNaplItemOptions(item.id, { calibration_report: naplItemOptions[item.id].calibration_report === true ? undefined : true })}
+                      sx={{ textTransform: 'none', fontSize: '0.75rem', px: 1.5 }}
+                    >
+                      {t("naplCalibrationReport")}
+                    </Button>
+                    )}
+                    {naplOptions.letter_of_certification.length > 0 && (
+                    <Button
+                      variant={naplItemOptions[item.id].letter_of_certification === true ? "contained" : "outlined"}
+                      onClick={() => updateNaplItemOptions(item.id, { letter_of_certification: naplItemOptions[item.id].letter_of_certification === true ? undefined : true })}
+                      sx={{ textTransform: 'none', fontSize: '0.75rem', px: 1.5 }}
+                    >
+                      {t("naplLetterOfCertification")}
+                    </Button>
+                    )}
+                  </ButtonGroup>
+                </Box>
                 )}
               </Box>
             </Box>
@@ -1804,19 +1889,18 @@ export default function ResultsPanel({
           <Typography variant="body2">{t("naplOrderFollowup")}</Typography>
           {naplConfirmation && <>
             <Typography variant="subtitle2">{t("naplOrderSummary")}</Typography>
-            {naplConfirmation.orderId && <Typography variant="body2">{t("orderId")}: {naplConfirmation.orderId}</Typography>}
-            <Typography variant="body2">{naplConfirmation.items.length} {t("itemId")}{naplConfirmation.items.length === 1 ? "" : "s"}</Typography>
-            <Typography variant="body2">{t("naplTotalQuantity")}: {getNaplCartCounts(naplConfirmation.items).copies}</Typography>
+            {naplConfirmation.orderId && <Typography variant="body2">{t("orderId")}: {naplConfirmation.orderId} ({naplConfirmation.items.length} {t("itemId")}{naplConfirmation.items.length === 1 ? "" : "s"})</Typography>}
+            {naplConfirmation.items[0]?.options.comment && <Typography variant="body2">{t("naplComment")}: {naplConfirmation.items[0].options.comment}</Typography>}
             <Box sx={{ display: "grid", gap: 1.5 }}>
               {naplConfirmation.items.map(item => (
                 <Box key={item.id} sx={{ borderTop: 1, borderColor: "divider", pt: 1, overflowWrap: "anywhere" }}>
                   <Typography variant="subtitle2">{item.label}</Typography>
-                  <Typography variant="body2">{t("naplQuantity")}: {item.quantity}</Typography>
                   <Typography variant="body2">{t("naplMediaType")}: {naplMediaLabels[item.options.media_type] ?? item.options.media_type}</Typography>
-                  {item.options.file_format !== undefined && <Typography variant="body2">{t("naplFileFormat")}: {item.options.file_format}</Typography>}
+                  {item.options.formats !== undefined && <Typography variant="body2">{t("naplFileFormat")}: {item.options.formats}</Typography>}
                   {item.options.image_resolution !== undefined && <Typography variant="body2">{t("naplImageResolution")}: {item.options.image_resolution}</Typography>}
-                  <Typography variant="body2">{t("naplFlightLineIndexMap")}: {item.options.flight_line_index_map === "Paper"
-                    ? t("naplMapPaper") : item.options.flight_line_index_map ?? t("naplMapNotRequested")}</Typography>
+                  {item.options.flight_line_index_map !== undefined && <Typography variant="body2">{t("naplFlightLineIndexMap")}: {item.options.flight_line_index_map ? t("naplMapYes") ?? "Yes" : t("naplMapNo") ?? "No"}</Typography>}
+                  {item.options.calibration_report !== undefined && <Typography variant="body2">{t("naplCalibrationReport")}: {item.options.calibration_report ? t("naplMapYes") ?? "Yes" : t("naplMapNo") ?? "No"}</Typography>}
+                  {item.options.letter_of_certification !== undefined && <Typography variant="body2">{t("naplLetterOfCertification")}: {item.options.letter_of_certification ? t("naplMapYes") ?? "Yes" : t("naplMapNo") ?? "No"}</Typography>}
                 </Box>
               ))}
             </Box>

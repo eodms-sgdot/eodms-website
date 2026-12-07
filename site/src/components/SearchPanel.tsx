@@ -438,14 +438,21 @@ export default function SearchPanel({
               '& .MuiToggleButton-root.Mui-selected:hover': { bgcolor: 'primary.dark' },
             }}
           >
-            <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-              {t('naplOpenCollectionShort')}
-            </ToggleButton>
+            <Tooltip title={t('naplOpenCollectionTooltip')}>
+              <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+                {t('naplOpenCollectionShort')}
+              </ToggleButton>
+            </Tooltip>
             <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
               {t('naplPaidCollectionShort')}
             </ToggleButton>
           </ToggleButtonGroup>
         </Box>
+      )}
+      {showNaplCollectionToggle && naplOpenData === true && (
+        <Alert severity="info" sx={{ mx: 2, mt: 1.5, mb: 0 }}>
+          {t('naplOpenCollectionTooltip')}
+        </Alert>
       )}
       </Box>
       <Divider sx={{ borderColor: 'divider', borderBottomWidth: 2 }} />
