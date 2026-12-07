@@ -74,6 +74,7 @@ import type { ExplorerExperience } from "../experiences";
 import NaplContactInfo from "./NaplContactInfo";
 import { getNaplCartCounts, loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
 import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
+import { getNaplMetadataLabel } from "../utils/QueryableFilterUtils";
 
 const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
 
@@ -105,7 +106,7 @@ const getDirectAssets = (item: STACItem): DownloadableAsset[] =>
     .sort((a, b) => a.rank - b.rank)
     .map(({ key, title, href }) => ({ key, title, href }));
 
-const getNaplItemLabel = (
+const getNaplCartItemLabel = (
   item: STACItem,
   labels: { roll: string; photo: string; unavailable: string },
 ) => {
@@ -174,7 +175,16 @@ const PREFERRED_COLUMNS = [
 ];
 
 const isTemporalKey = (key: string) => /datetime$|^created$|^updated$/.test(key);
-const columnLabel = (key: string) => key.split(":").pop()!.replace(/_/g, " ");
+
+const columnLabel = (key: string, isFrench = false) => {
+  // Use centralized NAPL metadata field mapping
+  return getNaplMetadataLabel(key, isFrench ? "fr" : "en");
+};
+
+const getMetadataLabel = (key: string, isFrench = false) => {
+  // Use centralized NAPL metadata field mapping
+  return getNaplMetadataLabel(key, isFrench ? "fr" : "en");
+};
 
 const formatCell = (key: string, value: unknown, dateOnly = false) => {
   if (value === null || value === undefined) return "";
@@ -196,6 +206,31 @@ const loadColumnPrefs = (): string[] | null => {
 const formatElapsed = (ms: number) => {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
+};
+
+/**
+ * Get a prettier display label for a NAPL item.
+ * Uses order_key if available, otherwise creates a label from roll_number and photo_number with an asterisk.
+ * Format: "roll*photo" (e.g., "A12858*007")
+ */
+const getNaplItemLabel = (item: STACItem): string => {
+  const orderKey = item.properties?.order_key;
+  if (orderKey) {
+    return String(orderKey);
+  }
+
+  // Create prettier placeholder using roll_number and photo_number
+  const roll = item.properties?.roll_number;
+  const photo = item.properties?.photo_number;
+  
+  if (roll || photo) {
+    const rollStr = roll ? String(roll) : "";
+    const photoStr = photo ? String(photo) : "";
+    return `${rollStr}${rollStr && photoStr ? "_" : ""}${photoStr}*`;
+  }
+
+  // Fallback to item id if no order_key, roll_number, or photo_number
+  return item.id;
 };
 
 /**
@@ -323,7 +358,7 @@ export default function ResultsPanel({
   const selectedPageItemCount = results.filter(item => selectedFootprints.has(item.id)).length;
   const allPageItemsSelected = results.length > 0 && selectedPageItemCount === results.length;
   const hasPageThumbnails = results.some(item => Boolean(activeThumbnails[item.id]));
-  const { t, orders, isOrderingSupported, triggerNewOrder, expireOrder, stacEndpoint, authToken, getValidAuthToken } = useContext(AppContext)!;
+  const { t, orders, isOrderingSupported, triggerNewOrder, expireOrder, stacEndpoint, authToken, getValidAuthToken, language } = useContext(AppContext)!;
 
   const setSelectionHeader = useCallback((cell: HTMLTableCellElement | null) => {
     if (!cell) return;
@@ -480,7 +515,7 @@ export default function ResultsPanel({
     id: crypto.randomUUID(),
     itemId: item.id,
     quantity: 1,
-    label: getNaplItemLabel(item, {
+    label: getNaplCartItemLabel(item, {
       roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
     }),
     options: naplOptions
@@ -579,7 +614,7 @@ export default function ResultsPanel({
           id: crypto.randomUUID(),
           itemId: item.id,
           quantity: 1,
-          label: getNaplItemLabel(item, {
+          label: getNaplCartItemLabel(item, {
             roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
           }),
           startDateTime: newItemDate,
@@ -794,7 +829,7 @@ export default function ResultsPanel({
   const sortedRows = useMemo(() => {
     const rows = results.map(item => ({
       item,
-      label: item.properties?.order_key ? String(item.properties.order_key) : item.id,
+      label: getNaplItemLabel(item),
     }));
     const sortKey = sort.key;
     if (sortKey === null) return rows;
@@ -1245,13 +1280,13 @@ export default function ResultsPanel({
           {dateKey && (
             <MenuItem dense disabled>
               <Checkbox size="small" edge="start" checked tabIndex={-1} disableRipple />
-              <ListItemText primary={columnLabel(dateKey)} sx={{ textTransform: "capitalize" }} />
+              <ListItemText primary={columnLabel(dateKey, language === 'fr')} sx={{ textTransform: "capitalize" }} />
             </MenuItem>
           )}
           {candidateKeys.map(key => (
             <MenuItem key={key} dense onClick={() => toggleColumn(key)}>
               <Checkbox size="small" edge="start" checked={visibleKeys.includes(key)} tabIndex={-1} disableRipple />
-              <ListItemText primary={columnLabel(key)} secondary={columnLabel(key) === key ? undefined : key} sx={{ textTransform: "capitalize", "& .MuiListItemText-secondary": { textTransform: "none" } }} />
+              <ListItemText primary={columnLabel(key, language === 'fr')} secondary={columnLabel(key, language === 'fr') === key ? undefined : key} sx={{ textTransform: "capitalize", "& .MuiListItemText-secondary": { textTransform: "none" } }} />
             </MenuItem>
           ))}
           <MenuItem dense divider={false} onClick={() => { saveColumns(null); setColumnMenuEl(null); }}>
@@ -1297,9 +1332,9 @@ export default function ResultsPanel({
               </Tooltip>
             </TableCell>
             <TableCell padding="checkbox" aria-label={t("actions")} />
-            {dateKey && sortCell(dateKey, columnLabel(dateKey), dateKey)}
-            {sortCell("id", t("itemId"))}
-            {otherKeys.map(key => sortCell(key, columnLabel(key), key))}
+            {dateKey && sortCell(dateKey, columnLabel(dateKey, language === 'fr'), dateKey)}
+            {sortCell("id", columnLabel("order_key", language === 'fr'), "id")}
+            {otherKeys.map(key => sortCell(key, columnLabel(key, language === 'fr'), key))}
           </TableRow>
         </TableHead>
         <TableBody>
@@ -1541,7 +1576,7 @@ export default function ResultsPanel({
             const isFocused = item.id === focusedItem;
             const isHighlighted = isSelected || isFocused;
             const thumbUrl = buildThumbUrl(item);
-            const orderKey:string|null = item.properties?.order_key ? String(item.properties?.order_key) : null;
+            const itemLabel = getNaplItemLabel(item);
             const datetime = formatCell(DATE_KEY, item.properties?.[DATE_KEY], isNaplExperience);
             const collectionName = collectionDisplayName(item.collection);
 
@@ -1550,7 +1585,7 @@ export default function ResultsPanel({
                 key={JSON.stringify([item.collection, item.id, index])}
                 id={`result-card-${item.id}`}
                 {...resultActivationHandlers(item, onZoom)}
-                aria-label={`${t("zoomHover")} - ${orderKey ?? item.id}`}
+                aria-label={`${t("zoomHover")} - ${itemLabel}`}
                 onMouseEnter={() => onHoverItem(item.id)}
                 onMouseLeave={() => onHoverItem(null)}
                 sx={{
@@ -1571,7 +1606,7 @@ export default function ResultsPanel({
                   size="small"
                   checked={isSelected}
                   onChange={() => handleCartToggle(item)}
-                  slotProps={{ input: { "aria-label": `${t("cart")} - ${collectionName} - ${orderKey ?? item.id}` } }}
+                  slotProps={{ input: { "aria-label": `${t("cart")} - ${collectionName} - ${itemLabel}` } }}
                   sx={{
                     position: "absolute", top: 6, right: 6, zIndex: 2,
                     width: 32, height: 32, p: 0.5, borderRadius: 1,
@@ -1611,11 +1646,11 @@ export default function ResultsPanel({
                     <Typography variant="caption" color="text.secondary" component="div" noWrap title={collectionName}>
                       {collectionName}
                     </Typography>
-                    <Tooltip title={`${collectionName} - ${orderKey ?? item.id} - ${t("metadataHover")}`}>
+                    <Tooltip title={`${collectionName} - ${itemLabel} - ${t("metadataHover")}`}>
                       <Link
                         component="button"
                         variant="body2"
-                        aria-label={`${collectionName} - ${orderKey ?? item.id}`}
+                        aria-label={`${collectionName} - ${itemLabel}`}
                         onClick={() => setActiveMetadata(item)}
                         sx={{
                           display: "block", width: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -1623,7 +1658,7 @@ export default function ResultsPanel({
                           ...(isSelected && { color: highlightColor, textDecorationColor: highlightColor }),
                         }}
                       >
-                        {orderKey ?? item.id}
+                        {itemLabel}
                       </Link>
                     </Tooltip>
                     {datetime && (
@@ -1871,7 +1906,6 @@ export default function ResultsPanel({
               onClick={() => { setNaplCartItems([]); setNaplError(null); }}>
               {t("naplCartEmpty")}
           </Button>
-            <Button onClick={() => setNaplDialogOpen(false)} disabled={naplSubmitting}>{t("naplCartContinue")}</Button>
           <Button variant="contained" onClick={() => void handleNaplSubmit()} disabled={naplSubmitting || naplOptionsLoading || !userId || !authToken || !naplSelectionValid}>
             {naplSubmitting ? <CircularProgress size={18} /> : naplCartCounts.entries === 1
               ? t("naplOrderActionOne")
@@ -1978,7 +2012,7 @@ export default function ResultsPanel({
                 )}
                 {Object.entries(activeMetadata.properties).map(([k, v]) => (
                   <TableRow key={k}>
-                    <TableCell component="th" scope="row" sx={{ fontWeight: "bold" }}>{k}</TableCell>
+                    <TableCell component="th" scope="row" sx={{ fontWeight: "bold" }}>{getMetadataLabel(k, language === 'fr')}</TableCell>
                     <TableCell>{String(v)}</TableCell>
                   </TableRow>
                 ))}

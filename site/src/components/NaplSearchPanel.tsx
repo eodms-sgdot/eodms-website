@@ -98,7 +98,7 @@ export default function NaplSearchPanel({
           ? '0 -4px 10px rgba(0, 0, 0, 0.4)' : '0 -4px 10px rgba(0, 0, 0, 0.14)',
       }}>
         <Button sx={{ flex: 1 }} variant="contained" startIcon={<SearchIcon />} onClick={executeSearch} data-tour="search-button">
-          {selectedCollections.length === 1 ? t('searchOneCollection') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
+          {selectedCollections.length === 1 ? t('search') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
         </Button>
         <NaplContactInfo />
       </Box>

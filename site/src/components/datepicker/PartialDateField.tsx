@@ -1,7 +1,6 @@
 import { useContext, useId, useLayoutEffect, useRef } from 'react';
 import { Alert, Box, Button, FormHelperText, IconButton, Tooltip, Typography } from '@mui/material';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
-import ClearIcon from '@mui/icons-material/Clear';
 import { CalendarDate, CalendarDateTime, createCalendar, parseDate } from '@internationalized/date';
 import { useDateField, useDateSegment } from 'react-aria';
 import { useDateFieldState, type DateFieldState, type DateSegment } from 'react-stately';
@@ -118,7 +117,7 @@ function DateField({ label, value, onChange, error, describedBy }: PartialDateFi
 
     return (
         <Box>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1 }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 1, mb: 0.5 }}>
                 <Typography {...labelProps} component="span" variant="body2">{label}</Typography>
                 <FormHelperText component="span" id={helpId} sx={{ m: 0 }}>
                     {precision ? t(precisionKey) : t('dateOpenEndpoint')}
@@ -126,8 +125,9 @@ function DateField({ label, value, onChange, error, describedBy }: PartialDateFi
             </Box>
             <Box sx={{
                 display: 'flex', alignItems: 'center', border: '1px solid',
-                borderColor: error ? 'error.main' : 'divider', borderRadius: 1, mt: 0.5, minHeight: 40,
+                borderColor: error ? 'error.main' : 'divider', borderRadius: 1, minHeight: 40,
                 '&:focus-within': { borderColor: error ? 'error.main' : 'primary.main' },
+                minWidth: 'fit-content', maxWidth: '100%',
             }}>
                 <Box {...fieldProps} ref={ref} aria-invalid={error || undefined} sx={{
                     display: 'flex', flex: 1, flexWrap: 'wrap', alignItems: 'center',
@@ -139,17 +139,10 @@ function DateField({ label, value, onChange, error, describedBy }: PartialDateFi
                 </Box>
                 <Tooltip title={t('chooseDate')}>
                     <IconButton size="small" aria-label={`${label}: ${t('chooseDate')}`}
-                        onClick={() => calendar.current?.showPicker()}>
+                        onClick={() => calendar.current?.showPicker()}
+                        sx={{ p: 0.25 }}>
                         <CalendarMonthIcon fontSize="small" />
                     </IconButton>
-                </Tooltip>
-                <Tooltip title={t('clear')}>
-                    <span>
-                        <IconButton size="small" aria-label={`${label}: ${t('clear')}`}
-                            onClick={() => state.setValue(null)} disabled={!precision}>
-                            <ClearIcon fontSize="small" />
-                        </IconButton>
-                    </span>
                 </Tooltip>
                 <input ref={calendar} type="date" tabIndex={-1} aria-hidden="true"
                     min="0001-01-01" max="9999-12-31" value={calendarValue}

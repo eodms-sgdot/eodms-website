@@ -240,6 +240,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                         const queryableEntries = Object.entries(queryables).filter(([qName, queryable]) =>
                                             !isTemporalFilterField(qName) &&
                                             !(isNapl && qName === 'geometry_valid') &&
+                                            !(isNapl && (qName === 'id' || qName === 'open_data')) &&
                                             (qName === 'geometry_valid' || queryable.type !== 'geometry-any')
                                         );
                                         if (isNapl && prioritizeNaplQueryables) {

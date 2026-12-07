@@ -2,6 +2,82 @@ import type { FilterValue, STACQueryable } from "../types";
 
 export const NAPL_THUMBNAIL_FILTER_FIELD = "thumbnail_available";
 
+// NAPL queryable field name to translation key mapping
+const NAPL_FILTER_LABEL_OVERRIDES: Record<string, string> = {
+  "roll_number": "naplFilterRollNumber",
+  "photo_number": "naplFilterPhotoNumber",
+  "aerial-photo:altitude": "naplFilterAltitude",
+  "aerial-photo:scale": "naplFilterScale",
+  "area": "naplFilterArea",
+};
+
+// NAPL metadata/properties field name to translation key mapping
+// Used for display labels in results table, metadata panel, and other UI elements
+export const NAPL_METADATA_FIELD_LABELS: Record<string, { en: string; fr: string }> = {
+  "order_key": { en: "Product", fr: "Produit" },
+  "datetime": { en: "Date", fr: "Date" },
+  "roll_number": { en: "Roll", fr: "Rouleau" },
+  "photo_number": { en: "Photo", fr: "Photo" },
+  "aerial-photo:altitude": { en: "Altitude", fr: "Altitude" },
+  "aerial-photo:scale": { en: "Scale", fr: "Échelle" },
+  "area": { en: "Area", fr: "Région" },
+  "camera_name": { en: "Camera Name", fr: "Nom de la caméra" },
+  "camera_filter": { en: "Camera Filter", fr: "Filtre d'appareil photo" },
+  "code": { en: "Code", fr: "Code" },
+  "film_colour": { en: "Film Colour", fr: "Couleur du pellicule" },
+  "film_size": { en: "Film Size", fr: "Taille de la pellicule" },
+  "film_type": { en: "Film Type", fr: "Type de pellicule" },
+  "focal_length_mm": { en: "Focal Length (mm)", fr: "Longueur focale (mm)" },
+  "format": { en: "Format", fr: "Format" },
+  "geometry_valid": { en: "Georeferenced", fr: "Géoréférencé" },
+  "lens_name": { en: "Lens", fr: "Lentille" },
+  "nts_map": { en: "NTS Map", fr: "Carte du SNRC" },
+  "open_data": { en: "Open Data", fr: "Données ouvertes" },
+  "spatial_resolution": { en: "Spatial Resolution", fr: "Résolution spatiale" },
+  "start_datetime": { en: "Start Date", fr: "Date de début" },
+  "end_datetime": { en: "End Date", fr: "Date de fin" },
+};
+
+/**
+ * Get the display label for a NAPL metadata field.
+ * Supports localization (en/fr) with fallback to default formatting.
+ */
+export const getNaplMetadataLabel = (
+  fieldKey: string,
+  language: "en" | "fr" = "en"
+): string => {
+  const mapping = NAPL_METADATA_FIELD_LABELS[fieldKey];
+  if (mapping) {
+    return mapping[language];
+  }
+
+  // Fallback: format the field key with capitalization
+  const formatted = fieldKey.split(":").pop()!.replace(/_/g, " ");
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+};
+
+/**
+ * Get the display label for a NAPL filter field, with client-side overrides and translations.
+ * Falls back to queryable.title or qName if no override exists.
+ */
+export const getNaplFilterLabel = (
+  collectionName: string,
+  qName: string,
+  queryable: STACQueryable,
+  t: (key: string) => string
+): string => {
+  if (collectionName !== "NAPL") {
+    return queryable.title || qName;
+  }
+
+  const overrideKey = NAPL_FILTER_LABEL_OVERRIDES[qName];
+  if (overrideKey) {
+    return t(overrideKey);
+  }
+
+  return queryable.title || qName;
+};
+
 export const formatCqlPropertyName = (fieldKey: string): string =>
   /^[A-Za-z_][A-Za-z0-9_]*$/.test(fieldKey)
     ? fieldKey

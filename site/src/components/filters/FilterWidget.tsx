@@ -1,11 +1,14 @@
+import { useContext } from "react";
 import type { FilterValue, STACQueryable } from "../../types";
 import { Box, Typography } from "@mui/material";
+import { AppContext } from "../../AppContext";
 import StringFilter from "./StringFilter";
 import IntegerFilter from "./IntegerFilter";
 import DateTimeFilter from "./DateTimeFilter";
 import NumberFilter from "./NumberFilter";
 import QueryableChoiceFilter from "./QueryableChoiceFilter";
 import NumericBetweenFilter from "./NumericBetweenFilter";
+import { getNaplFilterLabel } from "../../utils/QueryableFilterUtils";
 
 /**
  * The properties required to populate filter fields.
@@ -69,13 +72,18 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
     queryable, 
     updateFilterHandler
 }) => {
+    const { t } = useContext(AppContext)!;
     const queryableKey = `${qName}-${JSON.stringify(queryable)}`;
     const queryableType = Array.isArray(queryable.type)
         ? queryable.type.find(typeName => typeName !== 'null')
         : queryable.type;
     const isDateTime = queryableType === 'datetime'
         || (queryableType === 'string' && (queryable.format === 'date-time' || queryable.contentEncoding === 'date-time'));
-    const fieldTitle = queryable.title || qName;
+    
+    const displayTitle = getNaplFilterLabel(collectionName, qName, queryable, (key: string) => t(key as any));
+    const displayQueryable: STACQueryable = displayTitle !== queryable.title 
+      ? { ...queryable, title: displayTitle }
+      : queryable;
 
     /**
      * Selects the Filter element type to be displayed for a given FilterValue
@@ -84,19 +92,19 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
      * @returns 
      */
     const getFilterForField = (filterValue: FilterValue) => {
-        if (queryable.enum?.length || queryableType === 'boolean') {
+        if (displayQueryable.enum?.length || queryableType === 'boolean') {
             return (
                 <QueryableChoiceFilter
                     inline={inline}
                     key={filterValue.id}
                     collectionName={collectionName}
                     filterData={filterValue}
-                    queryable={queryable}
+                    queryable={displayQueryable}
                     updateFilterHandler={updateFilterHandler}
                 />
             );
-        } else if (queryableType === 'string' && (!queryable.format || queryable.format != 'date-time') 
-                && (!queryable.contentEncoding || queryable.contentEncoding != 'date-time')) {
+        } else if (queryableType === 'string' && (!displayQueryable.format || displayQueryable.format != 'date-time') 
+                && (!displayQueryable.contentEncoding || displayQueryable.contentEncoding != 'date-time')) {
 
             return (
                 <StringFilter
@@ -104,7 +112,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
                     key={queryableKey}
                     collectionName={collectionName}
                     filterData={filterValue}
-                    queryable={queryable}
+                    queryable={displayQueryable}
                     updateFilterHandler={updateFilterHandler}
                 />
             );
@@ -115,7 +123,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
                     key={filterValue.id}
                     collectionName={collectionName}
                     filterData={filterValue}
-                    queryable={queryable}
+                    queryable={displayQueryable}
                     updateFilterHandler={updateFilterHandler}
                 />
             );
@@ -126,7 +134,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
                     key={queryableKey}
                     collectionName={collectionName}
                     filterData={filterValue}
-                    queryable={queryable}
+                    queryable={displayQueryable}
                     updateFilterHandler={updateFilterHandler}
                 />
             );
@@ -137,7 +145,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
                     key={queryableKey}
                     collectionName={collectionName}
                     filterData={filterValue}
-                    queryable={queryable}
+                    queryable={displayQueryable}
                     updateFilterHandler={updateFilterHandler}
                 />
             );
@@ -178,7 +186,7 @@ const FilterWidget: React.FC<FilterWidgetProps> =({
                         maxWidth: inline ? '100%' : 576
                     }}
                 >
-                    {isDateTime && <Typography variant="body2">{fieldTitle}</Typography>}
+                    {isDateTime && <Typography variant="body2">{displayTitle}</Typography>}
 
                     {/* Filter Input */}
                     <Box sx={{ flexGrow: 1 }} >

@@ -127,7 +127,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
             </FormControl>
 
             {searchTemporal === 'custom' && (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 1.5, mt: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
                     {customContent}
                     <PartialDateField label={t('startDate')} value={startDate} onChange={startChange}
                         error={!!dateError} describedBy={describedBy} />
