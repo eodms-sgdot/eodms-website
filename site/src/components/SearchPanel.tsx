@@ -305,6 +305,7 @@ export default function SearchPanel({
         detailSummary={selectedCollections.length > 0 ? selectedCollections.map(getEodmsCollectionDisplayName).join(', ') : ''}
         hasValue={selectedCollections.length > 0}
         onReset={clearCollections}
+        defaultOpen={!fixedCollectionId}
       >
         {loading ? (
           <CircularProgress size={24} sx={{ my: 2 }} />
