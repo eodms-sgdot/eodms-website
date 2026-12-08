@@ -11,9 +11,11 @@ interface SearchInstructionsProps {
 export default function SearchInstructions({ experience, onMapControlHint, onClose }: SearchInstructionsProps) {
   const { t } = useContext(AppContext)!;
 
+  if (experience === 'eodms') return null;
+
   return (
     <Typography variant="body2">
-      {t(experience === 'napl' ? 'naplSearchInstructions' : 'eodmsSearchInstructions').split(/(\{location\}|\{draw\})/).map((part, index) => {
+      {t('naplSearchInstructions').split(/(\{location\}|\{draw\})/).map((part, index) => {
         if (part !== '{location}' && part !== '{draw}') return part;
         const control = part === '{location}' ? 'location' : 'draw';
         return <Link key={index} component="button" type="button" onClick={() => {

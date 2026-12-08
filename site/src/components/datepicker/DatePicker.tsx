@@ -111,7 +111,7 @@ const DatePicker: React.FC<DatePickerProps> = ({
 
     return (
         <Box sx={{ display: 'flex', flexDirection: 'column'}}>
-            <FormControl fullWidth size="small" >
+            <FormControl size="small" >
                 <InputLabel>{temporalLabel}</InputLabel>
                 <Select value={searchTemporal} label={temporalLabel} onChange={temporalChange}>
                     <MenuItem value="anytime">{t('anytime')}</MenuItem>

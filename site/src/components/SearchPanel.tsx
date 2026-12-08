@@ -1,14 +1,14 @@
 import React, { useEffect, useState, useContext, useCallback, useRef } from 'react';
-import { Accordion, AccordionDetails, AccordionSummary, Box, Typography, Checkbox, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box, Typography, Checkbox, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
 import type { STACCollection } from '../types'; 
 import type { TranslationKey } from '../i18n';
-import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SearchFilterSection from './SearchFilterSection';
 import SearchDateSection from './datepicker/SearchDateSection';
 import SearchSortMenu from './SearchSortMenu';
+import SearchSection from './SearchSection';
 import SearchInstructions from './SearchInstructions';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
@@ -91,7 +91,6 @@ export default function SearchPanel({
   const [collections, setCollections] = useState<STACCollection[]>([]);
   const [loading, setLoading] = useState(false);
   const [collectionInfoId, setCollectionInfoId] = useState<string | null>(null);
-  const [collectionsOpen, setCollectionsOpen] = useState(true);
   const [collectionsError, setCollectionsError] = useState<{ key: TranslationKey; status?: number } | null>(null);
   const {
     authToken,
@@ -293,33 +292,23 @@ export default function SearchPanel({
 
       <Box sx={{
         display: "flex", flexDirection: "column", flex: "1 1 auto", overflowY: "auto",
-        minHeight: 0, px: 2, py: 2,
+        minHeight: 0, px: 2, pt: 2, pb: 2,
       }}>
-      {!fixedCollectionId && <Box sx={{ mb: 1.5 }}>
-        <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />
-      </Box>}
+      {!fixedCollectionId && <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />}
       {collectionsError && onClose && !fixedCollectionId && <Alert severity="error" sx={{ mb: 1 }}>
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}
-      {!fixedCollectionId && <Box sx={{ position: 'relative' }}>
-      <Accordion expanded={collectionsOpen} onChange={(_, expanded) => setCollectionsOpen(expanded)} disableGutters>
-        <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls="eodms-collections-content" id="eodms-collections-header"
-          sx={selectedCollections.length > 0 ? { '& .MuiAccordionSummary-content': { pr: 12 } } : undefined}>
-          <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, minWidth: 0 }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('collections')}</Typography>
-            <Chip component="span" size="small" color="primary" label={selectedCollections.length}
-              sx={{ height: 20, '& .MuiChip-label': { px: 0.75 } }} />
-            {!collectionsOpen && selectedCollections.length > 0 && (
-              <Typography variant="caption" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
-                {selectedCollections.map(getEodmsCollectionDisplayName).join(', ')}
-              </Typography>
-            )}
-          </Box>
-        </AccordionSummary>
-        <AccordionDetails sx={{ pt: 0, px: 1 }}>
-      {loading ? (
-        <CircularProgress size={24} sx={{ my: 2 }} />
-      ) : (
+      {!fixedCollectionId && <SearchSection
+        title={t('collections')}
+        badge={selectedCollections.length}
+        summary=""
+        detailSummary={selectedCollections.length > 0 ? selectedCollections.map(getEodmsCollectionDisplayName).join(', ') : ''}
+        hasValue={selectedCollections.length > 0}
+        onReset={clearCollections}
+      >
+        {loading ? (
+          <CircularProgress size={24} sx={{ my: 2 }} />
+        ) : (
           <FormGroup>
             {collections.map((c) => {
               const tags = getCollectionTags(c);
@@ -393,16 +382,8 @@ export default function SearchPanel({
               );
             })}
           </FormGroup>
-      )}
-        </AccordionDetails>
-      </Accordion>
-      {selectedCollections.length > 0 && <Tooltip title={t('clearCollectionsHover')}>
-        <Button size="small" onClick={clearCollections} aria-label={t('clearCollectionsHover')}
-          sx={{ position: 'absolute', top: 0, right: 40, height: 48, minWidth: 0, px: 0, textTransform: 'none', textDecoration: 'underline' }}>
-          {t('reset')}
-        </Button>
-      </Tooltip>}
-      </Box>}
+        )}
+      </SearchSection>}
         <Box sx={{ mt: 1 }}>
           <SearchDateSection
             selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}

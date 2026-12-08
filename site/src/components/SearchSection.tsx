@@ -34,38 +34,17 @@ export default function SearchSection({
   return (
     <Accordion expanded={expanded} onChange={(_, nextExpanded) => setOpen(nextExpanded)} disabled={disabled} disableGutters>
       <Box>
-        <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`${id}-content`} id={`${id}-header`} sx={{ py: 0, minHeight: 0 }}>
-          <Box sx={{ display: 'flex', width: '100%', minWidth: 0, flexWrap: 'wrap', alignItems: 'baseline', gap: 0.5 }}>
+        <AccordionSummary expandIcon={<ExpandMoreIcon />} aria-controls={`${id}-content`} id={`${id}-header`} sx={{ py: 0, pl: 2, pr: 1.0, minHeight: 0 }}>
+          <Box sx={{ display: 'flex', width: '100%', minWidth: 0, alignItems: 'baseline', gap: 0.5 }}>
             <Typography variant="body2" sx={{ fontWeight: 600, flexShrink: 0 }}>{title}</Typography>
             {badge !== undefined && !expanded && badge > 0 && (
               <Chip component="span" size="small" color="primary" label={badge}
                 sx={{ height: 20, '& .MuiChip-label': { px: 0.75 }, flexShrink: 0 }} />
             )}
-            <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-              {summary}
-            </Typography>
-            {hasValue && (
-              <Button
-                size="small"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReset();
-                }}
-                sx={{
-                  textTransform: 'none',
-                  textDecoration: 'underline',
-                  p: 0,
-                  minWidth: 0,
-                  fontSize: '0.875rem',
-                  flexShrink: 0,
-                  flexBasis: '100%',
-                  justifyContent: 'flex-start',
-                  mt: 0,
-                  mb: 0
-                }}
-              >
-                {t('reset')}
-              </Button>
+            {!expanded && (
+              <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {summary}
+              </Typography>
             )}
           </Box>
         </AccordionSummary>
@@ -77,9 +56,26 @@ export default function SearchSection({
           </Box>
         )}
       </Box>
-      <AccordionDetails sx={{ pt: 2 }}>
+      <AccordionDetails sx={{ pt: 0, px: 1, pb: 1 }}>
         {children}
       </AccordionDetails>
+      {hasValue && expanded && (
+        <Box sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
+          <Button
+            size="small"
+            onClick={() => onReset()}
+            sx={{
+              textTransform: 'none',
+              textDecoration: 'underline',
+              p: 0,
+              minWidth: 0,
+              fontSize: '0.875rem'
+            }}
+          >
+            {t('reset')}
+          </Button>
+        </Box>
+      )}
     </Accordion>
   );
 }
