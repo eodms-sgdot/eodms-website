@@ -268,10 +268,10 @@ choice. Older saved lines have no assumed selections.
 
 ## Production Build
 
-User registration, profile viewing, editing, and password changes are enabled by
-default. Set `VITE_ENABLE_USER_PROFILE=false` to disable them for a build. This is
-a build-time setting: restart Vite for development, or rebuild and redeploy for
-production.
+User registration, profile viewing, editing, and password changes are disabled by default.
+Their implementation is preserved behind `VITE_ENABLE_USER_PROFILE=true`.
+Only enable it once the AAA users API is ready. This is a build-time setting:
+restart Vite for development, or rebuild and redeploy for production.
 Login, token refresh, and logout are unaffected.
 
 Like the EODMS CLI, registration uses `POST /aaa/v1/users`, and profile
