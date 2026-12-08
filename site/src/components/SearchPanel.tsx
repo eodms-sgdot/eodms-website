@@ -21,7 +21,7 @@ import NaplContactInfo from './NaplContactInfo';
 import NaplSearchPanel from './NaplSearchPanel';
 import EodmsWelcome from './EodmsWelcome';
 import { getCollectionTags } from '../utils/CollectionTags';
-import { isCollectionSelected, toggleCollectionSelection } from '../utils/CollectionSelection';
+import { isCollectionSelected, refreshCollectionSelection, toggleCollectionSelection } from '../utils/CollectionSelection';
 import { getEodmsCollectionDisplayName } from '../utils/CollectionDisplayName';
 
 /**
@@ -40,6 +40,8 @@ export interface SearchPanelProps {
   onNaplOpenDataChange: (openData: boolean) => void;
   /** Array of collections currently selected by the user */
   selectedCollections: STACCollection[];
+  /** Retain a linked collection while the catalog list is refreshed. */
+  linkedCollectionId?: string;
   /** State setter for updating the selected collections */
   setSelectedCollections: React.Dispatch<React.SetStateAction<STACCollection[]>>;
   /** Callback when all available collections are loaded */
@@ -83,7 +85,7 @@ export interface SearchPanelProps {
  * @returns {JSX.Element} The rendered Search Panel drawer content.
  */
 export default function SearchPanel({ 
-  stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, setSelectedCollections, onCollectionsLoaded,
+  stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, linkedCollectionId, setSelectedCollections, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
   supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose
 }: SearchPanelProps) {
@@ -161,10 +163,7 @@ export default function SearchPanel({
           if (cancelled) return;
           setCollections(keepIfSame(collections));
           onCollectionsLoaded?.(collections);
-          setSelectedCollections(previous => {
-            const updated = collections.filter(collection => isCollectionSelected(previous, collection));
-            return updated;
-          });
+          setSelectedCollections(previous => refreshCollectionSelection(previous, collections, linkedCollectionId));
         }
       } catch (error: unknown) {
         if (cancelled) return;
@@ -194,7 +193,7 @@ export default function SearchPanel({
     fetchCollections();
     return () => { cancelled = true; };
   }, [
-    stacEndpoint, authToken, listKey, fixedCollectionId, setSelectedCollections,
+    stacEndpoint, authToken, listKey, fixedCollectionId, linkedCollectionId, setSelectedCollections,
     setUsername, setAuthToken, setAuthExpiry, setRefreshToken, setRefreshExpiry,
     setAuthErrorMessage, setIsAuthOpen, getValidAuthToken,
   ]);

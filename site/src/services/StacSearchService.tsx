@@ -1,6 +1,7 @@
 import axios from "axios";
 import type { STACItem } from "../types";
 import { buildStacSearchUrl, type StacSearchParams } from "../utils/StacSearchUrl";
+import { buildItemUrl } from "../utils/ItemLink";
 export type { StacSearchParams } from "../utils/StacSearchUrl";
 
 export interface StacSearchResult {
@@ -139,6 +140,23 @@ export class StacSearchService {
       if (requestId === this.searchRequestId) Object.assign(this, previous);
       throw e;
     }
+  }
+
+  async searchItem(collection: string, uuid: string, headers: Record<string, string>): Promise<StacSearchResult> {
+    this.abortController?.abort();
+    const controller = new AbortController();
+    this.abortController = controller;
+    const response = await axios.get<STACItem>(buildItemUrl(this.stacEndpoint, collection, uuid), {
+      headers: { ...headers, Accept: "application/geo+json" },
+      withCredentials: true,
+      signal: controller.signal,
+    }).finally(() => {
+      if (this.abortController === controller) this.abortController = null;
+    });
+    return {
+      items: [response.data], nextUrl: null, currentPage: 1, totalDiscoveredPages: 1,
+      hasNext: false, hasPrevious: false, numberMatched: 1,
+    };
   }
 
   /**

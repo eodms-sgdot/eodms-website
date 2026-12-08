@@ -54,6 +54,7 @@ import Blind from '../components/Blind';
 import { BlindContainerContext } from '../components/BlindContainerContext';
 import { isStagingEndpoint } from '../utils/StagingUtils';
 import { AoiImportError, buildAoiSpatialFilter, type AoiGeometry } from '../utils/GeoJsonAoi';
+import { readItemLink } from '../utils/ItemLink';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -110,10 +111,12 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const { jobs: processingJobs, jobsLoaded: processingJobsLoaded, error: processingJobsError, refreshJobs, refreshJob, registerJob, retryJob, retryableJobIDs, jobDetailsByID, clearProcessingHistory } = useProcessingJobs(experience.id === 'eodms' ? username : null, getValidAuthToken);
   const [numberMatched, setNumberMatched] = useState<number | null>(null);
   const fixedCollectionId = experience.fixedCollectionId;
+  const [itemLink] = useState(() => readItemLink(window.location.search, fixedCollectionId));
+  const itemLinkHandled = useRef(false);
   const [naplOpenData, setNaplOpenData] = useState(false);
   const [selectedCollections, setSelectedCollections] = useState<STACCollection[]>(() =>
-    fixedCollectionId
-      ? [{ id: fixedCollectionId, description: '', links: [] }]
+    fixedCollectionId || itemLink?.kind === 'item'
+      ? [{ id: fixedCollectionId || (itemLink?.kind === 'item' ? itemLink.collection : ''), description: '', links: [] }]
       : [],
   );
   const [allCollections, setAllCollections] = useState<STACCollection[]>([]);
@@ -121,7 +124,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
   const [isSearching, setIsSearching] = useState(false);
   const [searchAnimation, setSearchAnimation] = useState(0);
-  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchError, setSearchError] = useState<string | null>(() =>
+    itemLink?.kind === 'invalid' ? t('itemLinkInvalid') : null,
+  );
   const [aoiGeometry, setAoiGeometry] = useState<AoiGeometry | null>(null);
   const replaceBboxAoi = useCallback((value: string | null) => {
     setAoiGeometry(null);
@@ -400,9 +405,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     return headers;
   };
 
-  const handleSearchResult = (result: StacSearchResult, zoomToResults = true) => {
+  const handleSearchResult = (result: StacSearchResult, zoomToResults = true, includeAllItems = false) => {
     const usableItems = getSearchResultItems(result.items, false, geometryValidityCollections.current);
-    const resultItems = getSearchResultItems(result.items, experience.id === 'napl', geometryValidityCollections.current);
+    const resultItems = getSearchResultItems(result.items, includeAllItems || experience.id === 'napl', geometryValidityCollections.current);
     setSearchResults(resultItems);
     setMapResults(usableItems);
     setLoadedResults(previous => {
@@ -712,6 +717,52 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       if (requestId === searchRequestId.current) setIsSearching(false);
     }
   };
+
+  const openItemLink = useEffectEvent(async (collection: string, uuid: string) => {
+    const requestId = ++searchRequestId.current;
+    searchService.cancel();
+    searchService.reset();
+    geometryValidityCollections.current = new Set();
+    clearSearchResults();
+    setSearchError(null);
+    setIsSearching(true);
+    setSearchAnimation(previous => previous + 1);
+    showRightPanel(true);
+    try {
+      const headers = await getHeaders();
+      if (requestId !== searchRequestId.current) return;
+      let targetCollection: STACCollection;
+      try {
+        const token = headers.Authorization?.startsWith('Bearer ') ? headers.Authorization.slice(7) : null;
+        targetCollection = await getCollection(stacEndpoint, collection, token);
+      } catch (error) {
+        if (axios.isAxiosError(error) && error.response?.status === 404) {
+          if (requestId === searchRequestId.current) setSearchError(t('itemLinkCollectionNotFound'));
+          return;
+        }
+        throw error;
+      }
+      if (requestId !== searchRequestId.current) return;
+      setSelectedCollections([targetCollection]);
+      const result = await searchService.searchItem(collection, uuid, headers);
+      if (requestId !== searchRequestId.current) return;
+      setPageSize(1);
+      handleSearchResult(result, true, true);
+      setNumberMatched(result.numberMatched);
+    } catch (error) {
+      if (requestId !== searchRequestId.current || axios.isCancel(error)) return;
+      setSearchError(axios.isAxiosError(error) && error.response?.status === 404
+        ? t('itemLinkNotFound') : t('errorFetch'));
+    } finally {
+      if (requestId === searchRequestId.current) setIsSearching(false);
+    }
+  });
+
+  useEffect(() => {
+    if (itemLink?.kind !== 'item' || itemLinkHandled.current) return;
+    itemLinkHandled.current = true;
+    void openItemLink(itemLink.collection, itemLink.uuid);
+  }, [itemLink]);
 
   const getCurrentSearchBbox = () => {
     const currentBbox = bbox?.split(',').map(Number);
@@ -1107,7 +1158,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             <SearchPanel 
               stacEndpoint={stacEndpoint} fixedCollectionId={fixedCollectionId}
               showNaplCollectionToggle={experience.id === 'napl'} naplOpenData={naplOpenData} onNaplOpenDataChange={setNaplOpenData}
-              selectedCollections={selectedCollections} setSelectedCollections={setSelectedCollections}
+              selectedCollections={selectedCollections} linkedCollectionId={itemLink?.kind === 'item' ? itemLink.collection : undefined} setSelectedCollections={setSelectedCollections}
               onCollectionsLoaded={setAllCollections}
               searchLimit={searchLimit} setSearchLimit={setSearchLimit} searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
               startDate={searchStartDate} setStartDate={setSearchStartDate} endDate={searchEndDate} setEndDate={setSearchEndDate} 

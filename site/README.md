@@ -58,6 +58,21 @@ The NAPL experience is served from `napl-pna.html`; the normal app remains at
 assets in `dist`, so deployments can continue publishing the build output as a
 single unit. The NAPL page uses the same app bundle and deployment configuration.
 
+### Item links
+
+Both experiences accept a collection ID and STAC item UUID in the page query
+string, before any `#` route, for example:
+
+```
+index.html?collection=Radarsat-1-Raw&uuid=ITEM-UUID
+napl-pna.html?collection=NAPL&uuid=ITEM-UUID&lang=fr
+```
+
+The app selects the collection and loads that item into the results, independent
+of date, area, and filter settings. URL-encode parameter values when needed.
+NAPL links must use `collection=NAPL`. Both parameters are required; unavailable
+collections, missing items, and request failures are reported in the interface.
+
 After login or token refresh, local storage's `auth-token-aaa-source` records
 the AAA URL and environment reported by the local AAA proxy. Restart the proxy
 to enable reporting; older sessions have no source until the next successful
