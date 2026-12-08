@@ -855,8 +855,15 @@ export default function ResultsPanel({
   const candidateKeys = useMemo(() => {
     const found = new Set<string>();
     for (const item of results) {
+      // Check item.properties first
       for (const key of Object.keys(item.properties ?? {})) {
-        if (key !== DATE_KEY) found.add(key);
+        if (key !== DATE_KEY && key !== "schemas" && key !== "auth:schemes") found.add(key);
+      }
+      // Also check top-level item fields (excluding standard STAC fields and metadata)
+      for (const key of Object.keys(item)) {
+        if (!["id", "type", "collection", "geometry", "bbox", "properties", "assets", "links", "schemas", "stac_version", "stac_extensions"].includes(key)) {
+          found.add(key);
+        }
       }
     }
     const preferred = PREFERRED_COLUMNS.filter(k => found.has(k));
@@ -864,9 +871,9 @@ export default function ResultsPanel({
   }, [results]);
 
   const visibleKeys = useMemo(() => {
-    const saved = columnPrefs?.filter(k => candidateKeys.includes(k));
+    const saved = columnPrefs?.filter(k => candidateKeys.includes(k) && k !== "schemas" && k !== "auth:schemes");
     // Saved favourites that this collection lacks fall back to the defaults.
-    const selected = columnPrefs && (columnPrefs.length === 0 || saved!.length > 0) ? saved! : candidateKeys;
+    const selected = saved && saved.length > 0 ? saved : candidateKeys.filter(k => k !== "schemas" && k !== "auth:schemes");
     if (!isNaplExperience) return selected;
     const naplFirst = ["roll_number", "photo_number"].filter(key => candidateKeys.includes(key));
     return [...naplFirst, ...selected.filter(key => !naplFirst.includes(key))];
@@ -1334,7 +1341,7 @@ export default function ResultsPanel({
             <TableCell padding="checkbox" aria-label={t("actions")} />
             {dateKey && sortCell(dateKey, columnLabel(dateKey, language === 'fr'), dateKey)}
             {sortCell("id", columnLabel("order_key", language === 'fr'), "id")}
-            {otherKeys.map(key => sortCell(key, columnLabel(key, language === 'fr'), key))}
+            {otherKeys.map(key => sortCell(key, key === "order_key" ? columnLabel("order_key_value", language === 'fr') : columnLabel(key, language === 'fr'), key))}
           </TableRow>
         </TableHead>
         <TableBody>

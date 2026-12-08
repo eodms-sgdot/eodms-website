@@ -15,6 +15,7 @@ const NAPL_FILTER_LABEL_OVERRIDES: Record<string, string> = {
 // Used for display labels in results table, metadata panel, and other UI elements
 export const NAPL_METADATA_FIELD_LABELS: Record<string, { en: string; fr: string }> = {
   "order_key": { en: "Product", fr: "Produit" },
+  "order_key_value": { en: "Order Key", fr: "Clé de commande" },
   "datetime": { en: "Date", fr: "Date" },
   "roll_number": { en: "Roll", fr: "Rouleau" },
   "photo_number": { en: "Photo", fr: "Photo" },
