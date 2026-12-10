@@ -46,6 +46,9 @@ const describeError = (error: unknown, t: (key: TranslationKey) => string): Stat
   return { severity: 'error', message: detail ? `${t(key)}: ${detail}` : t(key), details };
 };
 
+const isAccessControlError = (error: unknown) =>
+  axios.isAxiosError(error) && (error.response?.data as { error?: unknown } | undefined)?.error === 'Access Control Error';
+
 const StatusAlert = ({ status, action }: { status: NonNullable<Status>; action?: ReactNode }) => (
   <Alert severity={status.severity} sx={{ py: 0 }}
     action={(action || status.details) && <>{action}{status.details && <CopyErrorDetailsButton details={status.details} />}</>}>
@@ -126,7 +129,9 @@ export default function LogoutPanel({ footerStart }: { footerStart?: ReactNode }
       setEditing(false);
       setStatus({ severity: 'success', message: t('profileSaved') });
     } catch (error) {
-      setStatus(describeError(error, t));
+      setStatus(isAccessControlError(error)
+        ? { severity: 'error', message: t('profileUpdateNotPermitted'), details: getAxiosErrorDetails(error) }
+        : describeError(error, t));
     } finally {
       setSaving(false);
     }

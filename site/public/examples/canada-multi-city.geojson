@@ -1,0 +1,19 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {"type":"Feature","properties":{"name":"Vancouver"},"geometry":{"type":"Polygon","coordinates":[[[-123.27,49.13],[-122.97,49.13],[-122.97,49.43],[-123.27,49.43],[-123.27,49.13]]]}},
+    {"type":"Feature","properties":{"name":"Calgary"},"geometry":{"type":"Polygon","coordinates":[[[-114.22,50.9],[-113.92,50.9],[-113.92,51.2],[-114.22,51.2],[-114.22,50.9]]]}},
+    {"type":"Feature","properties":{"name":"Edmonton"},"geometry":{"type":"Polygon","coordinates":[[[-113.64,53.4],[-113.34,53.4],[-113.34,53.7],[-113.64,53.7],[-113.64,53.4]]]}},
+    {"type":"Feature","properties":{"name":"Regina"},"geometry":{"type":"Polygon","coordinates":[[[-104.77,50.3],[-104.47,50.3],[-104.47,50.6],[-104.77,50.6],[-104.77,50.3]]]}},
+    {"type":"Feature","properties":{"name":"Winnipeg"},"geometry":{"type":"Polygon","coordinates":[[[-97.29,49.75],[-96.99,49.75],[-96.99,50.05],[-97.29,50.05],[-97.29,49.75]]]}},
+    {"type":"Feature","properties":{"name":"Toronto"},"geometry":{"type":"Polygon","coordinates":[[[-79.53,43.5],[-79.23,43.5],[-79.23,43.8],[-79.53,43.8],[-79.53,43.5]]]}},
+    {"type":"Feature","properties":{"name":"Ottawa"},"geometry":{"type":"Polygon","coordinates":[[[-75.85,45.27],[-75.55,45.27],[-75.55,45.57],[-75.85,45.57],[-75.85,45.27]]]}},
+    {"type":"Feature","properties":{"name":"Montreal"},"geometry":{"type":"Polygon","coordinates":[[[-73.72,45.35],[-73.42,45.35],[-73.42,45.65],[-73.72,45.65],[-73.72,45.35]]]}},
+    {"type":"Feature","properties":{"name":"Quebec City"},"geometry":{"type":"Polygon","coordinates":[[[-71.36,46.66],[-71.06,46.66],[-71.06,46.96],[-71.36,46.96],[-71.36,46.66]]]}},
+    {"type":"Feature","properties":{"name":"Halifax"},"geometry":{"type":"Polygon","coordinates":[[[-63.72,44.5],[-63.42,44.5],[-63.42,44.8],[-63.72,44.8],[-63.72,44.5]]]}},
+    {"type":"Feature","properties":{"name":"St. John's"},"geometry":{"type":"Polygon","coordinates":[[[-52.86,47.41],[-52.56,47.41],[-52.56,47.71],[-52.86,47.71],[-52.86,47.41]]]}},
+    {"type":"Feature","properties":{"name":"Whitehorse"},"geometry":{"type":"Polygon","coordinates":[[[-135.21,60.57],[-134.91,60.57],[-134.91,60.87],[-135.21,60.87],[-135.21,60.57]]]}},
+    {"type":"Feature","properties":{"name":"Yellowknife"},"geometry":{"type":"Polygon","coordinates":[[[-114.52,62.3],[-114.22,62.3],[-114.22,62.6],[-114.52,62.6],[-114.52,62.3]]]}},
+    {"type":"Feature","properties":{"name":"Iqaluit"},"geometry":{"type":"Polygon","coordinates":[[[-68.67,63.6],[-68.37,63.6],[-68.37,63.9],[-68.67,63.9],[-68.67,63.6]]]}}
+  ]
+}

@@ -5,7 +5,7 @@ import L, { LatLng, type LeafletEvent } from 'leaflet';
 import 'proj4leaflet';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, GlobalStyles, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { pointOnFeature } from '@turf/turf';
+import { bboxClip, pointOnFeature, polygon } from '@turf/turf';
 import { coordEach } from '@turf/meta';
 import { AppContext } from '../AppContext';
 import { getHighlightColor } from '../theme';
@@ -24,7 +24,7 @@ import { GeolocatorProvider } from './providers/GeolocatorProvider';
 import { VectorTileLayer } from './layer/VectorTileLayer';
 import { getBaseMapAttribution, type BaseMap } from "../basemaps";
 import GeoJsonAoiImportControl from './GeoJsonAoiImportControl';
-import { AoiImportError, getAoiParts, parseGeoJsonAoi, type AoiGeometry } from '../utils/GeoJsonAoi';
+import { AoiImportError, buildAoiSpatialFilter, getAoiParts, parseGeoJsonAoi, type AoiGeometry } from '../utils/GeoJsonAoi';
 import { getArcticMaximumResolution } from '../utils/ArcticView';
 
 declare global { interface Window { L: typeof L; } }
@@ -341,6 +341,36 @@ function MapZoomController({ basemap, bounds, coordinateBounds, focusCanada, pre
 }
 
 /**
+ * Shapes drawn on a repeated world copy (after panning across the antimeridian) have longitudes
+ * outside ±180. Shift the whole shape by a multiple of 360° so its centre lies in the canonical world.
+ */
+function wrapToCanonicalWorld(feature: GeoJSON.Feature): GeoJSON.Feature {
+  const longitudes: number[] = [];
+  const collect = (value: unknown): void => {
+    if (Array.isArray(value) && typeof value[0] === 'number') longitudes.push(value[0]);
+    else if (Array.isArray(value)) value.forEach(collect);
+  };
+  if (!feature.geometry || !('coordinates' in feature.geometry)) return feature;
+  collect(feature.geometry.coordinates);
+  if (longitudes.length === 0) return feature;
+  const shift = 360 * Math.round((Math.min(...longitudes) + Math.max(...longitudes)) / 2 / 360);
+  const apply = (value: unknown, offset: number): unknown => Array.isArray(value) && typeof value[0] === 'number'
+    ? [value[0] - offset, ...value.slice(1)]
+    : Array.isArray(value) ? value.map(item => apply(item, offset)) : value;
+  const shifted = shift === 0 ? feature : { ...feature, geometry: { ...feature.geometry, coordinates: apply(feature.geometry.coordinates, shift) } as GeoJSON.Geometry };
+  const crossesAntimeridian = Math.min(...longitudes) - shift < -180 || Math.max(...longitudes) - shift > 180;
+  if (!crossesAntimeridian || shifted.geometry.type !== 'Polygon') return shifted;
+  // Split shapes spanning the antimeridian into the parts on either side of it.
+  const world: GeoJSON.BBox = [-180, -90, 180, 90];
+  const rings = shifted.geometry.coordinates;
+  const parts = [0, 360, -360]
+    .map(offset => bboxClip(polygon(apply(rings, offset) as GeoJSON.Position[][]), world).geometry)
+    .filter((part): part is GeoJSON.Polygon => part.type === 'Polygon' && part.coordinates.length > 0 && part.coordinates[0].length >= 4)
+    .map(part => part.coordinates);
+  return { ...shifted, geometry: { type: 'MultiPolygon', coordinates: parts } };
+}
+
+/**
  * Attaches the Leaflet.Draw toolbar to the map and listens for completion events.
  * * @param {Object} props
  * @param {Function} props.onAoiDrawn - Callback to pass the generated BBOX up to the parent.
@@ -359,27 +389,41 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
   const { t } = useContext(AppContext)!;
   const [aoiError, setAoiError] = useState<string | null>(null);
   const [importContainer, setImportContainer] = useState<HTMLElement | null>(null);
-  
-  useEffect(() => {
-    const drawnItems = drawnItemsRef.current;
-    map.addLayer(drawnItems);
+  // The geometry last derived from the drawn layers. When the parent echoes it back
+  // through aoiGeometry, the layers already match and must not be rebuilt.
+  const layerGeometryRef = useRef<AoiGeometry | null>(null);
+  const aoiGeometryRef = useRef(aoiGeometry ?? null);
 
-    const coordinates = parseBbox(aoiBbox);
-    const restoreImportedAoi = () => {
-      if (!aoiGeometry) return;
-      drawnItems.clearLayers();
-      for (const geometry of getAoiParts(aoiGeometry)) {
-        L.geoJSON(geometry, {
-          pointToLayer: (_, latlng) => L.circleMarker(latlng, { radius: 6, weight: 2, fillOpacity: 0.7 }),
-        }).eachLayer(layer => drawnItems.addLayer(layer));
-      }
-    };
+  const renderAoiGeometry = useCallback((geometry: AoiGeometry) => {
+    const drawnItems = drawnItemsRef.current;
+    drawnItems.clearLayers();
+    for (const part of getAoiParts(geometry)) {
+      L.geoJSON(part, {
+        pointToLayer: (_, latlng) => L.circleMarker(latlng, { radius: 6, weight: 2, fillOpacity: 0.7 }),
+      }).eachLayer(layer => drawnItems.addLayer(layer));
+    }
+    layerGeometryRef.current = geometry;
+  }, [drawnItemsRef]);
+
+  // Externally supplied AOIs (file import, restored state) replace whatever is drawn.
+  useEffect(() => {
+    aoiGeometryRef.current = aoiGeometry ?? null;
+    const drawnItems = drawnItemsRef.current;
     if (aoiGeometry) {
-      restoreImportedAoi();
-    } else if (drawnItems.getLayers().length === 0 && coordinates) {
+      if (aoiGeometry !== layerGeometryRef.current) renderAoiGeometry(aoiGeometry);
+      return;
+    }
+    layerGeometryRef.current = null;
+    const coordinates = parseBbox(aoiBbox);
+    if (drawnItems.getLayers().length === 0 && coordinates) {
       const [west, south, east, north] = coordinates;
       drawnItems.addLayer(L.rectangle([[south, west], [north, east]]));
     }
+  }, [aoiGeometry, aoiBbox, drawnItemsRef, renderAoiGeometry]);
+
+  useEffect(() => {
+    const drawnItems = drawnItemsRef.current;
+    map.addLayer(drawnItems);
 
     const drawControl = new L.Control.Draw({
       position: 'bottomleft',
@@ -434,52 +478,48 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
       });
     }
     
-    const onDrawCreated = (e: L.LeafletEvent) => {
-      const event = e as DrawCreatedEvent;
-      try {
-        const geometry = parseGeoJsonAoi(JSON.stringify(event.layer.toGeoJSON()));
-        const bounds = event.layer.getBounds();
-        drawnItems.clearLayers();
-        drawnItems.addLayer(event.layer);
-        onAoiImported(geometry, [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
-        setAoiError(null);
-      } catch (error) {
-        setAoiError(t(error instanceof AoiImportError ? error.translationKey : 'aoiInvalidPolygon'));
-      }
-    };
-    
-    const onDrawDeleted = (e: L.LeafletEvent) => {
-      const event = e as DrawCreatedEvent;
-      if (aoiGeometry && drawnItems.getLayers().length > 0) {
-        onDrawEdited();
+    // Every drawn layer is a separate AOI; together they form one geometry whose parts are ORed in the search filter.
+    const syncAoiFromLayers = () => {
+      const layers = drawnItems.getLayers() as Array<L.Layer & { toGeoJSON(): GeoJSON.Feature }>;
+      if (layers.length === 0) {
+        layerGeometryRef.current = null;
+        setBbox(null);
         return;
       }
-      if(event && setBbox) {
-        setBbox(null);
+      const geometries = layers.map(layer => parseGeoJsonAoi(JSON.stringify(wrapToCanonicalWorld(layer.toGeoJSON()))));
+      const geometry: AoiGeometry = geometries.length === 1 ? geometries[0] : { type: 'GeometryCollection', geometries };
+      buildAoiSpatialFilter(geometry);
+      const bounds = drawnItems.getBounds();
+      layerGeometryRef.current = geometry;
+      onAoiImported(geometry, [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
+    };
+    const showAoiError = (error: unknown) => setAoiError(t(error instanceof AoiImportError ? error.translationKey : 'aoiInvalidPolygon'));
+
+    const onDrawCreated = (e: L.LeafletEvent) => {
+      const event = e as DrawCreatedEvent;
+      drawnItems.addLayer(event.layer);
+      try {
+        syncAoiFromLayers();
+        setAoiError(null);
+      } catch (error) {
+        drawnItems.removeLayer(event.layer);
+        showAoiError(error);
       }
     };
 
-    const onDrawEdited = () => {
-      if (drawnItems.getLayers().length === 0) return;
-      if (aoiGeometry) {
-        try {
-          const geometry = parseGeoJsonAoi(JSON.stringify(drawnItems.toGeoJSON()));
-          const bounds = drawnItems.getBounds();
-          onAoiImported(geometry, [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
-          setAoiError(null);
-        } catch (error) {
-          restoreImportedAoi();
-          setAoiError(t(error instanceof AoiImportError ? error.translationKey : 'aoiInvalidPolygon'));
-        }
-      } else {
-        const bounds = drawnItems.getBounds();
-        setBbox([bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()].join(','));
+    const onDrawEditedOrDeleted = () => {
+      try {
+        syncAoiFromLayers();
+        setAoiError(null);
+      } catch (error) {
+        if (aoiGeometryRef.current) renderAoiGeometry(aoiGeometryRef.current);
+        showAoiError(error);
       }
     };
 
     map.on(L.Draw.Event.CREATED, onDrawCreated);
-    map.on(L.Draw.Event.DELETED, onDrawDeleted);
-    map.on(L.Draw.Event.EDITED, onDrawEdited);
+    map.on(L.Draw.Event.DELETED, onDrawEditedOrDeleted);
+    map.on(L.Draw.Event.EDITED, onDrawEditedOrDeleted);
     
     return () => { 
       drawnItems.off('layeradd layerremove', updateDeleteButtonState);
@@ -488,10 +528,10 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
       setImportContainer(null);
       map.removeControl(drawControl); 
       map.off(L.Draw.Event.CREATED, onDrawCreated); 
-      map.off(L.Draw.Event.DELETED, onDrawDeleted);
-      map.off(L.Draw.Event.EDITED, onDrawEdited);
+      map.off(L.Draw.Event.DELETED, onDrawEditedOrDeleted);
+      map.off(L.Draw.Event.EDITED, onDrawEditedOrDeleted);
     };
-  }, [map, onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, aoiBbox, aoiGeometry, onAoiImported, setBbox, t]);
+  }, [map, onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, onAoiImported, setBbox, renderAoiGeometry, t]);
   
   return <>
     {importContainer && <GeoJsonAoiImportControl container={importContainer} onImport={onAoiImported} />}
