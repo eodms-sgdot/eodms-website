@@ -13,3 +13,15 @@ test('quarter turns rotate the image clockwise within the original projected foo
   assert.deepEqual(rotatedThumbnailCorners(tl, bl, tr, 3), [bl, br, tl]);
   assert.deepEqual(rotatedThumbnailCorners(tl, bl, tr, 4), [tl, bl, tr]);
 });
+
+test('opposite footprint winding does not mirror the image at any rotation', () => {
+  const tl = { x: 1, y: 7 };
+  const bl = { x: 3, y: 2 };
+  const tr = { x: 11, y: 9 };
+  const br = { x: 13, y: 4 };
+
+  assert.deepEqual(rotatedThumbnailCorners(tl, bl, tr, 0), [bl, tl, br]);
+  assert.deepEqual(rotatedThumbnailCorners(tl, bl, tr, 1), [br, bl, tr]);
+  assert.deepEqual(rotatedThumbnailCorners(tl, bl, tr, 2), [tr, br, tl]);
+  assert.deepEqual(rotatedThumbnailCorners(tl, bl, tr, 3), [tl, tr, bl]);
+});

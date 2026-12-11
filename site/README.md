@@ -143,7 +143,8 @@ download actions remain at the bottom. The NAPL order submit button shows the
 number of cart entries, independent of their quantities; the order dialog also
 summarizes the total entries and copies.
 
-In NAPL, the button beside a map thumbnail's item label rotates its image clockwise in 90-degree
+In NAPL, map thumbnails are displayed without mirroring regardless of footprint winding.
+The button beside a map thumbnail's item label rotates its image clockwise in 90-degree
 steps within the existing overlay footprint. This changes only the map display;
 the button is red when rotated away from its original orientation. It does not
 alter the source image, result geometry, or an order. The rotation
