@@ -273,7 +273,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                                     </Box>
                                                 ) : (
                                                     <FilterSetIndicator
-                                                        key={`${collectionName}-queryable-${qName}-${(valuesMap.get(collectionName)?.get(qName) ?? []).length}`}
+                                                        key={`${collectionName}-queryable-${qName}`}
                                                         active={(valuesMap.get(collectionName)?.get(qName) ?? []).some(filter => isQueryableFilterSet(filter, queryables))}
                                                         label={`${t('filterSet')}: ${queryable.title || qName}`}
                                                         inline={inline}

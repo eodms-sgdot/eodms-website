@@ -63,6 +63,16 @@ const DateTimeFilter: React.FC<DateTimeFilterProps> = ({
     const [searchTemporal, setSearchTemporal] = useState<string>(initTemporal);
     const [startDate, setStartDate] = useState<string>(() => restoreDate(dates[0]));
     const [endDate, setEndDate] = useState<string>(() => restoreDate(dates[1]));
+    const [hadFilter, setHadFilter] = useState(Boolean(filterData.type));
+    const hasFilter = Boolean(filterData.type);
+    if (hadFilter !== hasFilter) {
+        setHadFilter(hasFilter);
+        if (!hasFilter) {
+            setSearchTemporal('anytime');
+            setStartDate('');
+            setEndDate('');
+        }
+    }
 
     /**
      * Handler to handle what happens when a filter value is updated.
