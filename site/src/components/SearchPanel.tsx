@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext, useCallback, useRef } from 'react';
-import { Box, Typography, Checkbox, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box, ButtonBase, Typography, Checkbox, Collapse, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
@@ -15,14 +15,16 @@ import { fields } from '../session';
 import { isCountedFilter } from '../utils/FilterBuilder';
 import SearchIcon from '@mui/icons-material/Search';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { SearchPanelHeader } from './PanelHeader';
 import NaplWelcome from './NaplWelcome';
 import NaplContactInfo from './NaplContactInfo';
 import NaplSearchPanel from './NaplSearchPanel';
 import EodmsWelcome from './EodmsWelcome';
-import { getCollectionTags } from '../utils/CollectionTags';
+import { getCollectionTags, isCogCollection } from '../utils/CollectionTags';
 import { isCollectionSelected, refreshCollectionSelection, toggleCollectionSelection } from '../utils/CollectionSelection';
 import { getEodmsCollectionDisplayName } from '../utils/CollectionDisplayName';
+import { groupEodmsCollections } from '../utils/CollectionGroups';
 
 /**
  * Properties for the SearchPanel component.
@@ -93,6 +95,7 @@ export default function SearchPanel({
   const [collections, setCollections] = useState<STACCollection[]>([]);
   const [loading, setLoading] = useState(false);
   const [collectionInfoId, setCollectionInfoId] = useState<string | null>(null);
+  const [openMissions, setOpenMissions] = useState<Record<string, boolean>>({});
   const [collectionsError, setCollectionsError] = useState<{ key: TranslationKey; status?: number } | null>(null);
   const {
     authToken,
@@ -254,6 +257,77 @@ export default function SearchPanel({
     setSelectedCollections(updatedSelection);
   });
 
+  const renderTags = (tags: string[], checkboxId?: string) => tags.length > 0 && (
+    <Box component={checkboxId ? 'label' : 'span'} htmlFor={checkboxId} sx={{ display: 'flex', flexWrap: 'wrap', gap: '2px', minWidth: 0, maxWidth: '100%' }}>
+      {tags.map(tag => (
+        <Chip key={tag} component="span" size="small" variant="outlined"
+          label={tag === 'sar' ? 'SAR' : tag === 'cog' ? 'COG' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
+          title={tag === 'cog' ? t('collectionCog') : undefined}
+          color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : tag === 'cog' ? 'secondary' : 'success'}
+          sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', '& .MuiChip-label': { px: 0.75 } }} />
+      ))}
+    </Box>
+  );
+
+  const renderCollectionRow = (c: STACCollection, label: string, hideTags = false) => {
+    const isInfoOpen = collectionInfoId === c.id;
+    const isSelected = isCollectionSelected(selectedCollections, c);
+    const collectionName = getEodmsCollectionDisplayName(c);
+    const checkboxId = `collection-checkbox-${encodeURIComponent(c.id)}`;
+    return (
+      <Box key={c.id} sx={{ width: '100%' }}>
+        <Box sx={{
+          display: 'flex',
+          alignItems: 'flex-start',
+          width: '100%',
+          px: 0.25,
+          py: 0.25,
+          borderLeft: '3px solid',
+          borderColor: isSelected ? 'primary.main' : 'transparent',
+          borderRadius: 1,
+          bgcolor: isSelected ? theme => alpha(theme.palette.primary.main, 0.1) : 'transparent',
+        }}>
+          <Checkbox
+            id={checkboxId}
+            size="small"
+            checked={isSelected}
+            onChange={() => toggleCollection(c)}
+            slotProps={{ input: { 'aria-label': collectionName } }}
+            sx={{ p: 0, width: 24, height: 24, mr: 0.5, flexShrink: 0 }}
+          />
+          <Box sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
+            <Typography component="label" htmlFor={checkboxId} variant="body2" title={label !== collectionName ? collectionName : undefined}
+              sx={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere',
+                fontWeight: isSelected ? 600 : 400 }}>
+              {label}
+            </Typography>
+            {renderTags([...(hideTags ? [] : getCollectionTags(c)), ...(isCogCollection(c) ? ['cog'] : [])], checkboxId)}
+          </Box>
+          {c.description && <IconButton
+            size="small"
+            aria-label={`${t(isInfoOpen ? 'hideDetails' : 'showDetails')}: ${collectionName}`}
+            aria-expanded={isInfoOpen}
+            aria-controls={`collection-description-${encodeURIComponent(c.id)}`}
+            onClick={() => setCollectionInfoId(isInfoOpen ? null : c.id)}
+            sx={{ flexShrink: 0, width: 24, height: 24, p: 0 }}
+          >
+            <InfoOutlinedIcon fontSize="small" />
+          </IconButton>}
+        </Box>
+        {isInfoOpen && c.description && (
+          <Box
+            id={`collection-description-${encodeURIComponent(c.id)}`}
+            sx={{ ml: 1, mt: 0.25, mb: 0.5, p: 1, borderRadius: 1, bgcolor: 'action.hover' }}
+          >
+            <Typography variant="caption" color="text.secondary">
+              {c.description}
+            </Typography>
+          </Box>
+        )}
+      </Box>
+    );
+  };
+
   if (showNaplCollectionToggle && fixedCollectionId) {
     return <NaplSearchPanel
       collectionId={fixedCollectionId}
@@ -310,74 +384,38 @@ export default function SearchPanel({
           <CircularProgress size={24} sx={{ my: 2 }} />
         ) : (
           <FormGroup>
-            {collections.map((c) => {
-              const tags = getCollectionTags(c);
-              const isInfoOpen = collectionInfoId === c.id;
-              const isSelected = isCollectionSelected(selectedCollections, c);
-              const collectionName = getEodmsCollectionDisplayName(c);
-              const checkboxId = `collection-checkbox-${encodeURIComponent(c.id)}`;
+            {groupEodmsCollections(collections, getEodmsCollectionDisplayName).map(group => {
+              if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label);
+              const members = group.items.map(item => item.collection);
+              const selectedCount = members.filter(c => isCollectionSelected(selectedCollections, c)).length;
+              const isOpen = openMissions[group.mission] ?? true;
+              const groupTags = [...new Set(members.flatMap(getCollectionTags))];
+              const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
               return (
-                <Box key={c.id} sx={{ width: '100%' }}>
-                  <Box sx={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    width: '100%',
-                    px: 0.25,
-                    py: 0.25,
-                    borderLeft: '3px solid',
-                    borderColor: isSelected ? 'primary.main' : 'transparent',
-                    borderRadius: 1,
-                    bgcolor: isSelected ? theme => alpha(theme.palette.primary.main, 0.1) : 'transparent',
-                  }}>
-                    <Checkbox
-                      id={checkboxId}
-                      size="small"
-                      checked={isSelected}
-                      onChange={() => toggleCollection(c)}
-                      sx={{ p: 0, width: 24, height: 24, mr: 0.5, flexShrink: 0 }}
-                    />
-                    <Box sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
-                      <Typography component="label" htmlFor={checkboxId} variant="body2"
-                        sx={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere',
-                          fontWeight: isSelected ? 600 : 400 }}>
-                        {collectionName}
+                <Box key={`group:${group.mission}`} sx={{ width: '100%' }}>
+                  <ButtonBase
+                    aria-label={`${t(isOpen ? 'collapseCollectionGroup' : 'expandCollectionGroup')}: ${group.mission}`}
+                    aria-expanded={isOpen}
+                    aria-controls={itemsId}
+                    onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
+                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
+                  >
+                    <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
+                    <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
+                      <Typography component="span" variant="body2" sx={{ fontWeight: selectedCount > 0 ? 600 : 500 }}>
+                        {group.mission}
                       </Typography>
-                      {tags.length > 0 && (
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px', minWidth: 0, maxWidth: '100%' }}>
-                          {tags.length > 0 && (
-                            <Box component="label" htmlFor={checkboxId} sx={{ display: 'flex', flexWrap: 'wrap', gap: '2px' }}>
-                              {tags.map(tag => (
-                                <Chip key={tag} component="span" size="small" variant="outlined"
-                                  label={tag === 'sar' ? 'SAR' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
-                                  color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : 'success'}
-                                  sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', '& .MuiChip-label': { px: 0.75 } }} />
-                              ))}
-                            </Box>
-                          )}
-                        </Box>
-                      )}
-                    </Box>
-                    {c.description && <IconButton
-                      size="small"
-                      aria-label={`${t(isInfoOpen ? 'hideDetails' : 'showDetails')}: ${collectionName}`}
-                      aria-expanded={isInfoOpen}
-                      aria-controls={`collection-description-${encodeURIComponent(c.id)}`}
-                      onClick={() => setCollectionInfoId(isInfoOpen ? null : c.id)}
-                      sx={{ flexShrink: 0, width: 24, height: 24, p: 0 }}
-                    >
-                      <InfoOutlinedIcon fontSize="small" />
-                    </IconButton>}
-                  </Box>
-                  {isInfoOpen && c.description && (
-                    <Box
-                      id={`collection-description-${encodeURIComponent(c.id)}`}
-                      sx={{ ml: 1, mt: 0.25, mb: 0.5, p: 1, borderRadius: 1, bgcolor: 'action.hover' }}
-                    >
-                      <Typography variant="caption" color="text.secondary">
-                        {c.description}
+                      <Typography component="span" variant="caption" color="text.secondary">
+                        {selectedCount > 0 ? `${selectedCount}/${members.length}` : members.length}
                       </Typography>
+                      {renderTags(groupTags)}
                     </Box>
-                  )}
+                  </ButtonBase>
+                  <Collapse in={isOpen} id={itemsId}>
+                    <Box sx={{ pl: 2.5 }}>
+                      {group.items.map(item => renderCollectionRow(item.collection, item.label, groupTags.length === 1))}
+                    </Box>
+                  </Collapse>
                 </Box>
               );
             })}
