@@ -1,24 +1,21 @@
 import { Box, Typography } from '@mui/material';
 import { useContext } from 'react';
 import { AppContext } from '../AppContext';
+import WelcomeHero from './WelcomeHero';
 
 export default function EodmsWelcome() {
   const { t } = useContext(AppContext)!;
 
   return (
-    <Box
-      component="section"
-      sx={{
-        position: 'relative',
-        zIndex: 1,
-        borderBottom: '4px solid',
-        borderColor: 'primary.main',
-        boxShadow: theme => theme.palette.mode === 'dark'
-          ? '0 4px 10px rgba(0, 0, 0, 0.45)'
-          : '0 4px 10px rgba(0, 0, 0, 0.18)',
+    <WelcomeHero
+      accentColor="primary.main"
+      overlaySx={{
+        alignItems: 'center',
+        textAlign: 'center',
+        pb: 1,
+        background: 'linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.62) 100%)',
       }}
-    >
-      <Box sx={{ position: 'relative', height: 190, overflow: 'hidden', bgcolor: '#173f4b' }}>
+      background={
         <Box sx={{ position: 'absolute', inset: 0, overflow: 'hidden', containerType: 'size' }}>
           <Box
             sx={{
@@ -59,30 +56,11 @@ export default function EodmsWelcome() {
             ))}
           </Box>
         </Box>
-        <Box
-          sx={{
-            position: 'absolute',
-            inset: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'flex-end',
-            alignItems: 'center',
-            textAlign: 'center',
-            p: 2,
-            pb: 1,
-            background: 'linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.62) 100%)',
-            color: 'common.white',
-          }}
-        >
-          <Typography
-            variant="body2"
-            component="h1"
-            sx={{ fontWeight: 700, lineHeight: 1.2 }}
-          >
-            {t('appTitle')}: {t('eodmsWelcomeTitle')}
-          </Typography>
-        </Box>
-      </Box>
-    </Box>
+      }
+    >
+      <Typography variant="body2" component="h1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
+        {t('appTitle')}: {t('eodmsWelcomeTitle')}
+      </Typography>
+    </WelcomeHero>
   );
 }

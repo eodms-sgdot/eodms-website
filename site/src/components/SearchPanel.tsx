@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext, useCallback, useRef } from 'react';
-import { Box, ButtonBase, Typography, Checkbox, Collapse, FormGroup, Divider, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box, ButtonBase, Typography, Checkbox, Collapse, FormGroup, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
@@ -16,7 +16,7 @@ import { isCountedFilter } from '../utils/FilterBuilder';
 import SearchIcon from '@mui/icons-material/Search';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { SearchPanelHeader } from './PanelHeader';
+import SearchPanelLayout from './SearchPanelLayout';
 import NaplWelcome from './NaplWelcome';
 import NaplContactInfo from './NaplContactInfo';
 import NaplSearchPanel from './NaplSearchPanel';
@@ -355,138 +355,129 @@ export default function SearchPanel({
   }
 
   return (
-    <Box id="search-panel" sx={{display: "flex", flexDirection: "column", height: "100%", minHeight: 0, position: "relative" }} data-tour="collections">
-      {onClose && <SearchPanelHeader onClose={onClose} compactMobileDrawer={compactMobileDrawer} />}
-      {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} /> : !onClose && <EodmsWelcome />}
-
-      {collectionsError && (!onClose || fixedCollectionId) && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
-        {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
-      </Alert>}
-
-      <Box sx={{
-        display: "flex", flexDirection: "column", flex: "1 1 auto", overflowY: "auto",
-        minHeight: 0, px: 2, pt: 2, pb: 2,
-      }}>
-      {!fixedCollectionId && <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />}
-      {collectionsError && onClose && !fixedCollectionId && <Alert severity="error" sx={{ mb: 1 }}>
-        {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
-      </Alert>}
-      {!fixedCollectionId && <SearchSection
-        title={t('collections')}
-        badge={selectedCollections.length}
-        summary=""
-        detailSummary={selectedCollections.length > 0 ? selectedCollections.map(getEodmsCollectionDisplayName).join(', ') : ''}
-        hasValue={selectedCollections.length > 0}
-        onReset={clearCollections}
-        defaultOpen={!fixedCollectionId}
-      >
-        {loading ? (
-          <CircularProgress size={24} sx={{ my: 2 }} />
-        ) : (
-          <FormGroup>
-            {groupEodmsCollections(collections, getEodmsCollectionDisplayName).map(group => {
-              if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label);
-              const members = group.items.map(item => item.collection);
-              const selectedCount = members.filter(c => isCollectionSelected(selectedCollections, c)).length;
-              const isOpen = openMissions[group.mission] ?? true;
-              const groupTags = [...new Set(members.flatMap(getCollectionTags))];
-              const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
-              return (
-                <Box key={`group:${group.mission}`} sx={{ width: '100%' }}>
-                  <ButtonBase
-                    aria-label={`${t(isOpen ? 'collapseCollectionGroup' : 'expandCollectionGroup')}: ${group.mission}`}
-                    aria-expanded={isOpen}
-                    aria-controls={itemsId}
-                    onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
-                    sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
-                  >
-                    <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
-                    <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
-                      <Typography component="span" variant="body2" sx={{ fontWeight: selectedCount > 0 ? 600 : 500 }}>
-                        {group.mission}
-                      </Typography>
-                      <Typography component="span" variant="caption" color="text.secondary">
-                        {selectedCount > 0 ? `${selectedCount}/${members.length}` : members.length}
-                      </Typography>
-                      {renderTags(groupTags)}
-                    </Box>
-                  </ButtonBase>
-                  <Collapse in={isOpen} id={itemsId}>
-                    <Box sx={{ pl: 2.5 }}>
-                      {group.items.map(item => renderCollectionRow(item.collection, item.label, groupTags.length === 1))}
-                    </Box>
-                  </Collapse>
-                </Box>
-              );
-            })}
-          </FormGroup>
-        )}
-      </SearchSection>}
-        <Box sx={{ mt: 1 }}>
-          <SearchDateSection
-            selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
-            getCollectionDisplayName={fixedCollectionId ? undefined : getEodmsCollectionDisplayName}
-            searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
-            startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
-        </Box>
-        <Box sx={{ mt: 1 }}>
-          <SearchFilterSection
-            selectedCollections={selectedCollections} loading={loading}
-            filterCount={countFilters()} clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
-            customAndAnytimeOnly={showNaplCollectionToggle} prioritizeNaplQueryables={showNaplCollectionToggle} />
-        </Box>
-        {supportsSorting && <Box sx={{ mt: 1 }}>
-          <SearchSortMenu
-            sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />
-        </Box>}
-      {showNaplCollectionToggle && !fixedCollectionId && (
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 2, mt: 1.5 }}>
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={naplOpenData}
-            onChange={(_, openData: boolean | null) => {
-              if (openData !== null) onNaplOpenDataChange(openData);
-            }}
-            aria-label={t('naplCollectionMode')}
-            sx={{
-              flex: 1,
-              minWidth: 0,
-              '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
-              '& .MuiToggleButton-root.Mui-selected': { bgcolor: 'primary.main', color: 'primary.contrastText' },
-              '& .MuiToggleButton-root.Mui-selected:hover': { bgcolor: 'primary.dark' },
-            }}
-          >
-            <Tooltip title={t('naplOpenCollectionTooltip')}>
-              <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-                {t('naplOpenCollectionShort')}
-              </ToggleButton>
-            </Tooltip>
-            <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
-              {t('naplPaidCollectionShort')}
-            </ToggleButton>
-          </ToggleButtonGroup>
-        </Box>
-      )}
-      {showNaplCollectionToggle && naplOpenData === true && (
-        <Alert severity="info" sx={{ mx: 2, mt: 1.5, mb: 0 }}>
-          {t('naplOpenCollectionTooltip')}
-        </Alert>
-      )}
-      </Box>
-      <Divider sx={{ borderColor: 'divider', borderBottomWidth: 2 }} />
-      <Box sx={{
-        position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1,
-        flexShrink: 0, px: 2, py: 1.5, bgcolor: 'action.hover',
-        boxShadow: theme => theme.palette.mode === 'dark'
-          ? '0 -4px 10px rgba(0, 0, 0, 0.4)' : '0 -4px 10px rgba(0, 0, 0, 0.14)',
-      }}>
+    <SearchPanelLayout
+      onClose={onClose}
+      compactMobileDrawer={compactMobileDrawer}
+      footer={<>
         <Button variant="contained" startIcon={<SearchIcon />} onClick={executeSearch}
           sx={{ flexGrow: 1 }} data-tour="search-button">
           {selectedCollections.length === 1 ? t('searchOneCollection') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
         </Button>
         {fixedCollectionId && <NaplContactInfo />}
+      </>}
+    >
+      {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} /> : !onClose && <EodmsWelcome />}
+      {collectionsError && (!onClose || fixedCollectionId) && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
+        {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
+      </Alert>}
+      <Box sx={{ display: "flex", flexDirection: "column", px: 2, pt: 2, pb: 2 }}>
+        {!fixedCollectionId && <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />}
+        {collectionsError && onClose && !fixedCollectionId && <Alert severity="error" sx={{ mb: 1 }}>
+          {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
+        </Alert>}
+        {!fixedCollectionId && <SearchSection
+          title={t('collections')}
+          badge={selectedCollections.length}
+          summary=""
+          detailSummary={selectedCollections.length > 0 ? selectedCollections.map(getEodmsCollectionDisplayName).join(', ') : ''}
+          hasValue={selectedCollections.length > 0}
+          onReset={clearCollections}
+          defaultOpen={!fixedCollectionId}
+        >
+          {loading ? (
+            <CircularProgress size={24} sx={{ my: 2 }} />
+          ) : (
+            <FormGroup>
+              {groupEodmsCollections(collections, getEodmsCollectionDisplayName).map(group => {
+                if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label);
+                const members = group.items.map(item => item.collection);
+                const selectedCount = members.filter(c => isCollectionSelected(selectedCollections, c)).length;
+                const isOpen = openMissions[group.mission] ?? true;
+                const groupTags = [...new Set(members.flatMap(getCollectionTags))];
+                const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
+                return (
+                  <Box key={`group:${group.mission}`} sx={{ width: '100%' }}>
+                    <ButtonBase
+                      aria-label={`${t(isOpen ? 'collapseCollectionGroup' : 'expandCollectionGroup')}: ${group.mission}`}
+                      aria-expanded={isOpen}
+                      aria-controls={itemsId}
+                      onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
+                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
+                    >
+                      <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
+                      <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
+                        <Typography component="span" variant="body2" sx={{ fontWeight: selectedCount > 0 ? 600 : 500 }}>
+                          {group.mission}
+                        </Typography>
+                        <Typography component="span" variant="caption" color="text.secondary">
+                          {selectedCount > 0 ? `${selectedCount}/${members.length}` : members.length}
+                        </Typography>
+                        {renderTags(groupTags)}
+                      </Box>
+                    </ButtonBase>
+                    <Collapse in={isOpen} id={itemsId}>
+                      <Box sx={{ pl: 2.5 }}>
+                        {group.items.map(item => renderCollectionRow(item.collection, item.label, groupTags.length === 1))}
+                      </Box>
+                    </Collapse>
+                  </Box>
+                );
+              })}
+            </FormGroup>
+          )}
+        </SearchSection>}
+          <Box sx={{ mt: 1 }}>
+            <SearchDateSection
+              selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
+              getCollectionDisplayName={fixedCollectionId ? undefined : getEodmsCollectionDisplayName}
+              searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
+              startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
+          </Box>
+          <Box sx={{ mt: 1 }}>
+            <SearchFilterSection
+              selectedCollections={selectedCollections} loading={loading}
+              filterCount={countFilters()} clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
+              customAndAnytimeOnly={showNaplCollectionToggle} prioritizeNaplQueryables={showNaplCollectionToggle} />
+          </Box>
+          {supportsSorting && <Box sx={{ mt: 1 }}>
+            <SearchSortMenu
+              sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />
+          </Box>}
+        {showNaplCollectionToggle && !fixedCollectionId && (
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 2, mt: 1.5 }}>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={naplOpenData}
+              onChange={(_, openData: boolean | null) => {
+                if (openData !== null) onNaplOpenDataChange(openData);
+              }}
+              aria-label={t('naplCollectionMode')}
+              sx={{
+                flex: 1,
+                minWidth: 0,
+                '& .MuiToggleButton-root': { flex: 1, minWidth: 0, textTransform: 'none' },
+                '& .MuiToggleButton-root.Mui-selected': { bgcolor: 'primary.main', color: 'primary.contrastText' },
+                '& .MuiToggleButton-root.Mui-selected:hover': { bgcolor: 'primary.dark' },
+              }}
+            >
+              <Tooltip title={t('naplOpenCollectionTooltip')}>
+                <ToggleButton value={true} aria-label={t('naplOpenCollectionMode')} title={t('naplOpenCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+                  {t('naplOpenCollectionShort')}
+                </ToggleButton>
+              </Tooltip>
+              <ToggleButton value={false} aria-label={t('naplPaidCollectionMode')} title={t('naplPaidCollectionMode')} sx={{ whiteSpace: 'nowrap', fontSize: '0.75rem', lineHeight: 1.2, px: 0.5 }}>
+                {t('naplPaidCollectionShort')}
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
+        )}
+        {showNaplCollectionToggle && naplOpenData === true && (
+          <Alert severity="info" sx={{ mx: 2, mt: 1.5, mb: 0 }}>
+            {t('naplOpenCollectionTooltip')}
+          </Alert>
+        )}
       </Box>
-    </Box>
+    </SearchPanelLayout>
   );
 }

@@ -55,6 +55,7 @@ import { BlindContainerContext } from '../components/BlindContainerContext';
 import { isStagingEndpoint } from '../utils/StagingUtils';
 import { AoiImportError, buildAoiSpatialFilter, type AoiGeometry } from '../utils/GeoJsonAoi';
 import { readItemLink } from '../utils/ItemLink';
+import { MOBILE_DRAWER_SHADOW, MOBILE_DRAWER_Z_INDEX, TOP_TUCK_SHADOW } from '../utils/panelStyles';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -73,8 +74,6 @@ const barButtonSx = (active: boolean) => ({
   bgcolor: active ? 'action.selected' : 'transparent',
   '& .MuiBadge-badge': { fontSize: 10, height: 16, minWidth: 16, px: 0.5 },
 });
-// Side panels cast onto the map and sit tucked under the top bar's shadow.
-const TOP_TUCK_SHADOW = 'inset 0 10px 8px -8px rgba(0,0,0,0.35)';
 
 /**
  * Main application layout and state controller for the GEO.CA STAC Explorer.
@@ -1152,8 +1151,8 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           userSelect: isResizingResults ? 'none' : undefined,
         }}>
           <Drawer variant="persistent" anchor={isMobile ? 'bottom' : 'left'} open={leftOpen} sx={isMobile ? {
-            order: 1, width: '100%', height: leftOpen ? '65%' : 0, flexShrink: 0, minHeight: 0,
-            '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: 3 },
+            order: 1, width: '100%', height: leftOpen ? '65%' : 0, flexShrink: 0, minHeight: 0, position: 'relative', zIndex: MOBILE_DRAWER_Z_INDEX,
+            '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: MOBILE_DRAWER_SHADOW },
           } : { width: leftOpen ? DRAWER_WIDTH : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: DRAWER_WIDTH, position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, 4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <SearchPanel 
               stacEndpoint={stacEndpoint} fixedCollectionId={fixedCollectionId}
@@ -1282,8 +1281,8 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           </Box>
           </Box>
           <Drawer variant="persistent" anchor={isMobile ? 'bottom' : 'right'} open={rightOpen} sx={isMobile ? {
-            order: 1, width: '100%', height: rightOpen ? '65%' : 0, flexShrink: 0, minHeight: 0,
-            '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: 3 },
+            order: 1, width: '100%', height: rightOpen ? '65%' : 0, flexShrink: 0, minHeight: 0, position: 'relative', zIndex: MOBILE_DRAWER_Z_INDEX,
+            '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: MOBILE_DRAWER_SHADOW },
           } : { width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <ResultsPanel 
               results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => showRightPanel(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
