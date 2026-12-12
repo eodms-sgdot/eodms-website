@@ -78,6 +78,11 @@ assets in `dist`, so deployments can continue publishing the build output as a
 single unit. The NAPL page uses the same app bundle and deployment configuration.
 
 Signed-in EODMS users can track prepared downloads in the Downloads panel.
+For results with multiple public assets, the download menu can save all listed
+files to a chosen folder in browsers supporting the File System Access API.
+Files are streamed one at a time; the operation stops rather than replacing an
+existing file. The asset host must allow the site's origin through CORS.
+Individual file links and Copy all links remain available as alternatives.
 
 The EODMS header's Resources panel groups alternate access options, external data, tools, help, and SAR Toolbox
 links, plus contact and feedback actions. On mobile it is available from the

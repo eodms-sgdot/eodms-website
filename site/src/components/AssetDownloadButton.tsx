@@ -1,11 +1,18 @@
 import { useContext, useState } from 'react';
-import { Button, ButtonBase, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Snackbar, Tooltip } from '@mui/material';
+import { Button, ButtonBase, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Snackbar, Tooltip } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined';
 import { AppContext } from '../AppContext';
 import { getS3RecursiveCommand } from '../services/ProcessingService';
+import { AssetFolderDownloadError, downloadAssetsToFolder } from '../utils/AssetFolderDownload';
+
+declare global {
+  interface Window {
+    showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+  }
+}
 
 export interface DownloadableAsset {
   key: string;
@@ -14,9 +21,61 @@ export interface DownloadableAsset {
 }
 
 /** Download button for items whose files are directly downloadable; offers a file menu when there is more than one. */
-export default function AssetDownloadButton({ assets, compact = false }: { assets: DownloadableAsset[]; compact?: boolean }) {
+export default function AssetDownloadButton({ assets, compact = false, bulkActions = false }: { assets: DownloadableAsset[]; compact?: boolean; bulkActions?: boolean }) {
   const { t } = useContext(AppContext)!;
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [notice, setNotice] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const [noticePersistent, setNoticePersistent] = useState(false);
+
+  const downloadAll = async () => {
+    setAnchorEl(null);
+    if (!window.showDirectoryPicker) {
+      setNoticePersistent(true);
+      setNotice(t('folderDownloadUnsupported'));
+      return;
+    }
+    let directory: FileSystemDirectoryHandle;
+    try {
+      directory = await window.showDirectoryPicker({ mode: 'readwrite' });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      setNoticePersistent(true);
+      setNotice(t('folderDownloadPickerFailed'));
+      return;
+    }
+    setDownloading(true);
+    setNoticePersistent(true);
+    try {
+      await downloadAssetsToFolder(assets, directory, (saved, total) => {
+        setNotice(t('folderDownloadProgress').replace('{saved}', String(saved)).replace('{total}', String(total)));
+      });
+      setNoticePersistent(false);
+      setNotice(t('folderDownloadComplete').replace('{count}', String(assets.length)));
+    } catch (error) {
+      if (error instanceof AssetFolderDownloadError) {
+        const key = error.failure === 'exists' ? 'folderDownloadExists'
+          : error.failure === 'invalidName' ? 'folderDownloadInvalidName'
+          : error.failure === 'download' ? 'folderDownloadFetchFailed' : 'folderDownloadSaveFailed';
+        setNotice(t(key).replace('{name}', error.assetName).replace('{count}', String(error.savedCount)));
+      } else {
+        setNotice(t('folderDownloadUnexpected'));
+      }
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const copyAllLinks = async () => {
+    setAnchorEl(null);
+    setNoticePersistent(false);
+    try {
+      await navigator.clipboard.writeText(assets.map(asset => asset.href).join('\n'));
+      setNotice(t('assetLinksCopied'));
+    } catch {
+      setNotice(t('assetLinksCopyFailed'));
+    }
+  };
 
   if (compact && assets.length === 1) {
     return (
@@ -77,6 +136,15 @@ export default function AssetDownloadButton({ assets, compact = false }: { asset
         )}
       </Tooltip>
       <Menu anchorEl={anchorEl} open={!!anchorEl} onClose={() => setAnchorEl(null)}>
+        {bulkActions && <MenuItem onClick={() => void downloadAll()} disabled={downloading} dense>
+          <ListItemIcon><DownloadIcon fontSize="small" /></ListItemIcon>
+          <ListItemText>{t('downloadAllFiles')}</ListItemText>
+        </MenuItem>}
+        {bulkActions && <MenuItem onClick={() => void copyAllLinks()} disabled={downloading} dense>
+          <ListItemIcon><ContentCopyIcon fontSize="small" /></ListItemIcon>
+          <ListItemText>{t('copyAllAssetLinks')}</ListItemText>
+        </MenuItem>}
+        {bulkActions && <Divider />}
         {assets.map(asset => (
           <MenuItem
             key={asset.key}
@@ -92,6 +160,7 @@ export default function AssetDownloadButton({ assets, compact = false }: { asset
           </MenuItem>
         ))}
       </Menu>
+      <Snackbar open={!!notice} autoHideDuration={noticePersistent ? null : 10000} onClose={() => setNotice('')} message={notice} />
     </>
   );
 }

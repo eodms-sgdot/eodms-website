@@ -10,9 +10,6 @@ export default function EodmsWelcome() {
     <WelcomeHero
       accentColor="primary.main"
       overlaySx={{
-        alignItems: 'center',
-        textAlign: 'center',
-        pb: 1,
         background: 'linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.62) 100%)',
       }}
       background={
@@ -58,8 +55,8 @@ export default function EodmsWelcome() {
         </Box>
       }
     >
-      <Typography variant="body2" component="h1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-        {t('appTitle')} | {t('eodmsWelcomeTitle')}
+      <Typography variant="body2" component="h1" sx={{ fontWeight: theme => theme.palette.mode === 'light' ? 400 : 700, lineHeight: 1.2 }}>
+        {t('eodmsWelcomeTitle')}
       </Typography>
     </WelcomeHero>
   );

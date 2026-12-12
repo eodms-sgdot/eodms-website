@@ -49,7 +49,7 @@ export default function NaplSearchPanel({
       compactMobileDrawer={compactMobileDrawer}
       footer={<>
         <Button sx={{ flex: 1 }} variant="contained" startIcon={<SearchIcon />} onClick={executeSearch} data-tour="search-button">
-          {selectedCollections.length === 1 ? t('search') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
+          {t('search')}
         </Button>
         <NaplContactInfo />
       </>}

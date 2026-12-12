@@ -1126,7 +1126,7 @@ export default function ResultsPanel({
 
       return (
         <>
-          {directAssets.length > 0 && <AssetDownloadButton assets={directAssets} compact />}
+          {directAssets.length > 0 && <AssetDownloadButton assets={directAssets} compact bulkActions />}
           {action}
         </>
       );
@@ -1134,7 +1134,7 @@ export default function ResultsPanel({
 
     return (
       <>
-        {directAssets.length > 0 && <AssetDownloadButton assets={directAssets} />}
+        {directAssets.length > 0 && <AssetDownloadButton assets={directAssets} bulkActions />}
         {isNaplExperience && !canOrderItem ? (
             <Button size="small" variant="outlined" startIcon={renderNaplCartCount(item.id)} aria-label={naplCartActionLabel} disabled={!userId || !authToken || naplSubmitting || naplOptionsLoading} onClick={() => void openNaplOrder([item])}>
               {t("naplCartAdd")}

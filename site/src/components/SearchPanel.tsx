@@ -263,8 +263,8 @@ export default function SearchPanel({
         <Chip key={tag} component="span" size="small" variant="outlined"
           label={tag === 'sar' ? 'SAR' : tag === 'cog' ? 'COG' : t(tag === 'aerial' ? 'collectionAerial' : 'collectionOptical')}
           title={tag === 'cog' ? t('collectionCog') : undefined}
-          color={tag === 'sar' ? 'info' : tag === 'aerial' ? 'warning' : tag === 'cog' ? 'secondary' : 'success'}
-          sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', '& .MuiChip-label': { px: 0.75 } }} />
+          color="default"
+          sx={{ height: 18, fontSize: '0.625rem', borderRadius: '9px', borderColor: 'divider', color: 'text.secondary', '& .MuiChip-label': { px: 0.75 } }} />
       ))}
     </Box>
   );
@@ -360,8 +360,9 @@ export default function SearchPanel({
       compactMobileDrawer={compactMobileDrawer}
       footer={<>
         <Button variant="contained" startIcon={<SearchIcon />} onClick={executeSearch}
+          disabled={!showNaplCollectionToggle && !fixedCollectionId && selectedCollections.length === 0}
           sx={{ flexGrow: 1 }} data-tour="search-button">
-          {selectedCollections.length === 1 ? t('searchOneCollection') : t('searchCollections').replace('{count}', String(selectedCollections.length))}
+          {t('search')}
         </Button>
         {fixedCollectionId && <NaplContactInfo />}
       </>}
@@ -391,7 +392,6 @@ export default function SearchPanel({
               {groupEodmsCollections(collections, getEodmsCollectionDisplayName).map(group => {
                 if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label);
                 const members = group.items.map(item => item.collection);
-                const selectedCount = members.filter(c => isCollectionSelected(selectedCollections, c)).length;
                 const isOpen = openMissions[group.mission] ?? true;
                 const groupTags = [...new Set(members.flatMap(getCollectionTags))];
                 const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
@@ -402,18 +402,31 @@ export default function SearchPanel({
                       aria-expanded={isOpen}
                       aria-controls={itemsId}
                       onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
-                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', '&:hover': { bgcolor: 'action.hover' } }}
+                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', bgcolor: theme => alpha(theme.palette.text.primary, 0.045), '&:hover': { bgcolor: theme => alpha(theme.palette.text.primary, 0.09) } }}
                     >
                       <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
                       <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
-                        <Typography component="span" variant="body2" sx={{ fontWeight: selectedCount > 0 ? 600 : 500 }}>
+                        <Typography component="span" variant="body2">
                           {group.mission}
                         </Typography>
                         {renderTags(groupTags)}
                       </Box>
                     </ButtonBase>
                     <Collapse in={isOpen} id={itemsId}>
-                      <Box sx={{ pl: 2.5 }}>
+                      <Box sx={{
+                        pl: 2.5,
+                        position: 'relative',
+                        '&::before': {
+                          content: '""',
+                          position: 'absolute',
+                          left: '16.5px',
+                          top: 0,
+                          bottom: 12,
+                          width: '1px',
+                          bgcolor: 'divider',
+                          pointerEvents: 'none',
+                        },
+                      }}>
                         {group.items.map(item => renderCollectionRow(item.collection, item.label, groupTags.length === 1))}
                       </Box>
                     </Collapse>

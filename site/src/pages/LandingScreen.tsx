@@ -895,9 +895,8 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       <AppBar position="static" color="default" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1}}>
         <Toolbar variant="dense" sx={{
           display: 'grid',
-          gridTemplateColumns: 'minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr)',
+          gridTemplateColumns: isMobile ? 'max-content minmax(0, 1fr) max-content' : 'minmax(0, 1fr) max-content',
           px: { xs: 1, sm: 2 },
-          '@media (max-width: 480px)': { gridTemplateColumns: 'max-content minmax(0, 1fr) max-content' },
         }}>
           <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
           <Box
@@ -925,6 +924,15 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             />
           </Box>
           <Divider orientation="vertical" flexItem variant="middle" sx={{ mr: 1.5, '@media (max-width: 480px)': { mr: 0.5 } }} />
+          {!isMobile && (
+            <Typography component="div" variant="body2" sx={{
+              fontWeight: 700,
+              lineHeight: 1.2, px: 1, py: 0.5, minWidth: 0, flexShrink: 1,
+              maxWidth: 'min(38vw, 420px)', overflowWrap: 'anywhere',
+            }}>
+              {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
+            </Typography>
+          )}
           <Chip
             label="BETA"
             size="small"
@@ -967,13 +975,13 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           </Box>
 
           </Box>
-          <Typography component="div" variant="body2" sx={{
+          {isMobile && <Typography component="div" variant="body2" sx={{
             textAlign: 'center', fontWeight: 700,
             lineHeight: 1.2, px: 0.5, py: 0.5, overflowWrap: 'anywhere',
             '@media (max-width: 480px)': { textWrap: 'balance' },
           }}>
             {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
-          </Typography>
+          </Typography>}
 
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: isMobile ? 0.25 : 0.5, minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -1232,7 +1240,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           }}>
             <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={handleLocationSelected} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
               searchResults={mapResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
-              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada={experience.id === 'napl'} showLocationSearchBar
+              hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada showLocationSearchBar
               compactControls={isMobile && (leftOpen || rightOpen)}
               activeThumbnails={activeThumbnails} allowThumbnailRotation={experience.id === 'napl'} setBbox={replaceBboxAoi}
               onMapActionTargetChange={handleMapActionTargetChange}
