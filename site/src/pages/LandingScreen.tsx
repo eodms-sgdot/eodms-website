@@ -1127,7 +1127,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             onClick={() => setLanguage(language === 'en' ? 'fr' : 'en')}
             sx={{ minWidth: isMobile ? 44 : 0, minHeight: isMobile ? 44 : 34, px: isMobile ? 0.5 : 1, flexShrink: 0, textTransform: 'none', textDecoration: 'underline', fontWeight: 400 }}
           >
-            {isMobile ? (language === 'en' ? 'FR' : 'EN') : (language === 'en' ? 'Français' : 'English')}
+            {language === 'en' ? 'FR' : 'EN'}
           </Button>
 
           <Blind open={isAuthOpen} onClose={() => setIsAuthOpen(false)} align="right" width={420}>
