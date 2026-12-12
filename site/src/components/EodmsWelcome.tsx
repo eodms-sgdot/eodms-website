@@ -59,7 +59,7 @@ export default function EodmsWelcome() {
       }
     >
       <Typography variant="body2" component="h1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-        {t('appTitle')}: {t('eodmsWelcomeTitle')}
+        {t('appTitle')} | {t('eodmsWelcomeTitle')}
       </Typography>
     </WelcomeHero>
   );

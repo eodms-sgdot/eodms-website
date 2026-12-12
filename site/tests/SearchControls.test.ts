@@ -15,6 +15,7 @@ let SearchDateSection;
 let SearchSortMenu;
 let CollectionTimelinePicker;
 let SearchPanel;
+let EodmsWelcome;
 let AppContext;
 let translations;
 
@@ -29,6 +30,7 @@ before(async () => {
   ({ default: SearchSortMenu } = await server.ssrLoadModule('/src/components/SearchSortMenu.tsx'));
   ({ default: CollectionTimelinePicker } = await server.ssrLoadModule('/src/components/datepicker/CollectionTimelinePicker.tsx'));
   ({ default: SearchPanel } = await server.ssrLoadModule('/src/components/SearchPanel.tsx'));
+  ({ default: EodmsWelcome } = await server.ssrLoadModule('/src/components/EodmsWelcome.tsx'));
   ({ AppContext } = await server.ssrLoadModule('/src/AppContext.tsx'));
   ({ translations } = await server.ssrLoadModule('/src/i18n.ts'));
 });
@@ -42,6 +44,11 @@ const render = (component, props, language = 'en', filters = {}) => renderToStat
   createElement(AppContext.Provider, { value: { language, filters, t: key => translations[language][key] } },
     createElement(component, props)),
 );
+
+test('welcome branding uses the updated tagline in both languages', () => {
+  assert.match(render(EodmsWelcome, {}), /<h1[^>]*>EODMS \| Canada’s EO Always On<\/h1>/);
+  assert.match(render(EodmsWelcome, {}, 'fr'), /<h1[^>]*>SGDOT \| L’observation de la Terre au Canada, toujours en action<\/h1>/);
+});
 
 test('collapsed dates summarize relative, open and invalid criteria in both languages', () => {
   const props = { selectedCollections: [], setSearchTemporal: () => {}, setStartDate: () => {}, setEndDate: () => {} };
@@ -132,8 +139,8 @@ test('both mobile search panels show current summaries in order without the hero
   assert.match(desktopEodms, /ICAN3\.jpg/);
   assert.match(desktopEodms, /<button[^>]*>search for an address or place<\/button>/);
   assert.match(desktopEodms, /<button[^>]*>draw an area<\/button>/);
-  assert.match(desktopEodms, /<h1[^>]*>EODMS: Canada&#x27;s EO\. Always On\.<\/h1>/);
-  assert.match(render(SearchPanel, { ...props, onClose: undefined }, 'fr'), /<h1[^>]*>SGDOT: L’observation de la Terre au Canada\. Toujours en action\.<\/h1>/);
+  assert.match(desktopEodms, /<h1[^>]*>EODMS \| Canada’s EO Always On<\/h1>/);
+  assert.match(render(SearchPanel, { ...props, onClose: undefined }, 'fr'), /<h1[^>]*>SGDOT \| L’observation de la Terre au Canada, toujours en action<\/h1>/);
   const desktopNapl = render(SearchPanel, { ...props, fixedCollectionId: 'NAPL', showNaplCollectionToggle: true, onClose: undefined });
   assert.match(desktopNapl, /A28409_318\.png/);
   assert.ok(desktopNapl.indexOf('data-tour="search-button"') < desktopNapl.indexOf('href="tel:+16139954560"'));

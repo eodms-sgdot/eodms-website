@@ -409,9 +409,6 @@ export default function SearchPanel({
                         <Typography component="span" variant="body2" sx={{ fontWeight: selectedCount > 0 ? 600 : 500 }}>
                           {group.mission}
                         </Typography>
-                        <Typography component="span" variant="caption" color="text.secondary">
-                          {selectedCount > 0 ? `${selectedCount}/${members.length}` : members.length}
-                        </Typography>
                         {renderTags(groupTags)}
                       </Box>
                     </ButtonBase>

@@ -64,6 +64,13 @@ The NAPL experience is served from `napl-pna.html`; the normal app remains at
 assets in `dist`, so deployments can continue publishing the build output as a
 single unit. The NAPL page uses the same app bundle and deployment configuration.
 
+Signed-in EODMS users can track prepared downloads in the Downloads panel.
+
+The EODMS header's Resources panel groups alternate access options, external data, tools, help, and SAR Toolbox
+links, plus contact and feedback actions. On mobile it is available from the
+overflow menu. It links to NAPL, retaining the selected language. External
+links open in a new tab.
+
 ### Item links
 
 Both experiences accept a collection ID and STAC item UUID in the page query

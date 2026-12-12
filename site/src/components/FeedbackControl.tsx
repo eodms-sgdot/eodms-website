@@ -9,10 +9,9 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CloseIcon from '@mui/icons-material/Close';
 import { AppContext } from '../AppContext';
+import { SUPPORT_EMAIL } from '../config/support.config';
 import { formatStacSearchUrlForCopy } from '../utils/StacSearchUrl';
 import { DialogPanelHeader } from './PanelHeader';
-
-const SUPPORT_EMAIL = 'eodms-sgdot@nrcan-rncan.gc.ca';
 
 export default function FeedbackControl({ isMobile, hideTrigger = false, open, onOpenChange, getSearchUrl }: {
   isMobile: boolean;

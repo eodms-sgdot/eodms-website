@@ -2,7 +2,6 @@ import { useState, useContext, useEffect, useLayoutEffect, useEffectEvent, useRe
 import { Avatar, Box, Divider, Drawer, Fab, IconButton, AppBar, Toolbar, Button, Tooltip, Snackbar, Alert, Badge, Chip, Menu, MenuItem, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
-import LanguageIcon from '@mui/icons-material/Language';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
 import SettingsIcon from '@mui/icons-material/Settings';
 import ManageSearchIcon from '@mui/icons-material/ManageSearch';
@@ -12,6 +11,8 @@ import GuidanceIcon from '@mui/icons-material/TravelExplore';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import ChatBubbleOutlineIcon from '@mui/icons-material/ChatOutlined';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import LinkIcon from '@mui/icons-material/Link';
 import { useSearchParams } from 'react-router-dom';
 import { AppContext } from '../AppContext';
 import StacMap from '../components/StacMap';
@@ -32,8 +33,8 @@ import LoadingMask from '../components/masker/LoadingMask';
 import { StacSearchService } from '../services/StacSearchService';
 import type { StacSearchParams, StacSearchResult } from '../services/StacSearchService';
 import LogoutPanel from '../components/LogoutPanel';
-import WorkHistorySharpIcon from '@mui/icons-material/WorkHistorySharp';
-import OrderPanel from '../components/OrderPanel';
+import DownloadingSharpIcon from '@mui/icons-material/DownloadingSharp';
+import DownloadPanel from '../components/DownloadPanel';
 import ProcessingPanel from '../components/ProcessingPanel';
 import { useProcessingJobs } from '../hooks/useProcessingJobs';
 import type { ProcessingJob, ProcessingSubmission } from '../services/ProcessingService';
@@ -41,6 +42,7 @@ import ScienceIcon from '@mui/icons-material/Science';
 import OrderReadyNotifier from '../components/OrderReadyNotifier';
 import PreferencesPanel from '../components/PreferencesPanel';
 import FeedbackControl from '../components/FeedbackControl';
+import ResourcesPanel from '../components/ResourcesPanel';
 import { useIsMobile, getInitials } from '../utils/RenderingUtils';
 import { getItemsExtent } from '../utils/GeometryUtils';
 import { getCollection, getQueryables } from '../services/StacService';
@@ -827,13 +829,14 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     return url;
   };
 
-  const [openBlind, setOpenBlind] = useState<'orders' | 'preferences' | 'processing' | null>(null);
+  const [openBlind, setOpenBlind] = useState<'downloads' | 'preferences' | 'processing' | 'resources' | null>(null);
   const isPreferencesOpen = openBlind === 'preferences';
-  const isOrdersOpen = openBlind === 'orders';
+  const isDownloadsOpen = openBlind === 'downloads';
   const isProcessingOpen = openBlind === 'processing';
+  const isResourcesOpen = openBlind === 'resources';
   const processingCandidates = useMemo(() => searchResults.filter(item => selectedFootprints.has(item.id) && isProcessingItem(item)), [searchResults, selectedFootprints]);
   const processingCartCount = useMemo(() => searchResults.filter(item => selectedFootprints.has(item.id)).length, [searchResults, selectedFootprints]);
-  const toggleBlind = (blind: 'orders' | 'preferences' | 'processing') => {
+  const toggleBlind = (blind: 'downloads' | 'preferences' | 'processing' | 'resources') => {
     setIsAuthOpen(false);
     setOpenBlind(current => current === blind ? null : blind);
   };
@@ -972,12 +975,12 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
           </Typography>
 
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 }}>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25, p: '2px', border: 1, borderColor: 'divider', borderRadius: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: isMobile ? 0.25 : 0.5, minWidth: 0 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <Tooltip title={authToken && firstName ? `${t('hello')}${firstName}` : t('provideAuth')}>
               <IconButton
                 onClick={() => { setOpenBlind(null); setIsAuthOpen(!isAuthOpen); }}
-                sx={barButtonSx(isAuthOpen)}
+                sx={{ ...barButtonSx(isAuthOpen), ...(isMobile && { width: 44, height: 44 }) }}
                 data-tour="login-button"
               >
                 {authToken ? (
@@ -989,10 +992,10 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             </Tooltip>
 
             {!isMobile && username && experience.id === 'eodms' && (
-              <Tooltip title={t('viewOrderHistory')}>
-                <IconButton onClick={() => toggleBlind('orders')} sx={barButtonSx(isOrdersOpen)} data-tour="orders-button">
+              <Tooltip title={t('viewDownloads')}>
+                <IconButton onClick={() => toggleBlind('downloads')} sx={barButtonSx(isDownloadsOpen)} data-tour="downloads-button">
                   <Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}>
-                    <WorkHistorySharpIcon fontSize="small" />
+                    <DownloadingSharpIcon fontSize="small" />
                   </Badge>
                 </IconButton>
               </Tooltip>
@@ -1025,6 +1028,19 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
           </Box>
 
+          {!isMobile && experience.id === 'eodms' && (
+            <Button
+              size="small"
+              aria-haspopup="dialog"
+              aria-controls={isResourcesOpen ? 'resources-panel' : undefined}
+              aria-expanded={isResourcesOpen}
+              onClick={() => toggleBlind('resources')}
+              sx={{ minHeight: 34, textTransform: 'none', textDecoration: 'underline', whiteSpace: 'nowrap' }}
+            >
+              {t('resources')}
+            </Button>
+          )}
+
           {isMobile && (
             <IconButton
               aria-label={language === 'en' ? 'More options' : 'Plus d’options'}
@@ -1032,7 +1048,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               aria-haspopup="menu"
               aria-expanded={Boolean(overflowAnchor)}
               onClick={(event) => setOverflowAnchor(event.currentTarget)}
-              sx={{ ml: 0.25, flexShrink: 0 }}
+              sx={{ width: 44, height: 44, flexShrink: 0 }}
             >
               <MoreVertIcon fontSize="small" />
             </IconButton>
@@ -1043,6 +1059,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             anchorEl={overflowAnchor}
             open={Boolean(overflowAnchor)}
             onClose={() => setOverflowAnchor(null)}
+            disableRestoreFocus={isResourcesOpen}
           >
             {(showStagingBadge || import.meta.env.DEV) && (
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, px: 2, py: 1, maxWidth: 280 }}>
@@ -1059,9 +1076,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               </Box>
             )}
             {username && experience.id === 'eodms' && (
-              <MenuItem onClick={() => { setOverflowAnchor(null); toggleBlind('orders'); }}>
-                <ListItemIcon><Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}><WorkHistorySharpIcon fontSize="small" /></Badge></ListItemIcon>
-                <ListItemText>{t('viewOrderHistory')}</ListItemText>
+              <MenuItem onClick={() => { setOverflowAnchor(null); toggleBlind('downloads'); }}>
+                <ListItemIcon><Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}><DownloadingSharpIcon fontSize="small" /></Badge></ListItemIcon>
+                <ListItemText>{t('viewDownloads')}</ListItemText>
               </MenuItem>
             )}
             {username && experience.id === 'eodms' && (
@@ -1082,6 +1099,12 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('feedback')}</ListItemText>
             </MenuItem>
+            {experience.id === 'eodms' && (
+              <MenuItem aria-haspopup="dialog" onClick={() => { setOverflowAnchor(null); toggleBlind('resources'); }}>
+                <ListItemIcon><LinkIcon fontSize="small" /></ListItemIcon>
+                <ListItemText>{t('resources')}</ListItemText>
+              </MenuItem>
+            )}
             <MenuItem onClick={() => { setOverflowAnchor(null); showRightPanel(!rightOpen); }}>
               <ListItemIcon><Badge badgeContent={loadedResults.length > 0 ? `${loadedResults.length}${discovered.hasMore ? '…' : ''}` : 0} color="secondary"><ManageSearchIcon fontSize="small" /></Badge></ListItemIcon>
               <ListItemText>{t('toggleResults')}</ListItemText>
@@ -1090,18 +1113,19 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               <ListItemIcon><GuidanceIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('toggleSearchPanel')}</ListItemText>
             </MenuItem>
-            <MenuItem onClick={() => { setOverflowAnchor(null); setLanguage(language === 'en' ? 'fr' : 'en'); }}>
-              <ListItemIcon><LanguageIcon fontSize="small" /></ListItemIcon>
-              <ListItemText>{language === 'en' ? 'Français' : 'English'}</ListItemText>
-            </MenuItem>
           </Menu>
+
+          {experience.id === 'eodms' && <ResourcesPanel open={isResourcesOpen} onClose={closeBlind} onOpenFeedback={() => {
+            closeBlind();
+            setFeedbackOpen(true);
+          }} />}
 
           <Button
             size="small"
             lang={language === 'en' ? 'fr' : 'en'}
             aria-label={language === 'en' ? 'Français' : 'English'}
             onClick={() => setLanguage(language === 'en' ? 'fr' : 'en')}
-            sx={{ ml: 1.5, minWidth: 0, textTransform: 'none', textDecoration: 'underline', fontWeight: 400, display: isMobile ? 'none' : undefined }}
+            sx={{ minWidth: isMobile ? 44 : 0, minHeight: isMobile ? 44 : 34, px: isMobile ? 0.5 : 1, flexShrink: 0, textTransform: 'none', textDecoration: 'underline', fontWeight: 400 }}
           >
             {isMobile ? (language === 'en' ? 'FR' : 'EN') : (language === 'en' ? 'Français' : 'English')}
           </Button>
@@ -1124,9 +1148,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
               return !authToken ? <AuthPanel footerStart={termsLink} /> : <LogoutPanel footerStart={termsLink} />;
             })()}
           </Blind>
-          {experience.id === 'eodms' && <OrderPanel
-            key={`orders-${username ?? 'guest'}`}
-            open={isOrdersOpen}
+          {experience.id === 'eodms' && <DownloadPanel
+            key={`downloads-${username ?? 'guest'}`}
+            open={isDownloadsOpen}
             onClose={closeBlind}
           />}
           {experience.id === 'eodms' && <ProcessingPanel key={`processing-${username ?? 'guest'}`} open={isProcessingOpen && !!username} onClose={closeBlind} onSubmitted={(submission, job, processId, itemId, inputs, collection, orderKey) => {
@@ -1222,6 +1246,13 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
                   <Tooltip title={t('feedback')}>
                     <IconButton aria-label={t('feedback')} aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)} sx={barButtonSx(feedbackOpen)}>
                       <ChatBubbleOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title={t('resourcesGithub')}>
+                    <IconButton component="a" href="https://github.com/eodms-sgdot" target="_blank" rel="noopener noreferrer"
+                      aria-label={`${t('resourcesGithub')} (${t('resourcesNewTab')})`}
+                      sx={{ ...barButtonSx(false), '&.MuiIconButton-root': { color: 'text.secondary' } }}>
+                      <GitHubIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                 </Box>

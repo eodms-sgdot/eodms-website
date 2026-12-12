@@ -4,7 +4,7 @@ import type { Language } from '../i18n';
 export const EODMS_TOUR_STEPS: TourStep[] = [
   {
     id: 'welcome',
-    title: 'Canada\'s EO. Always On.',
+    title: 'Canada’s EO Always On',
     description: 'Like RADARSAT, NRCan moves Earth observation, day or night, in all weather. From antenna to user. Always on. Discover Canadian EO in the new EODMS. Re-built to serve today\'s EO community.',
     presentation: 'sar-welcome',
   },
@@ -63,9 +63,9 @@ export const EODMS_TOUR_STEPS: TourStep[] = [
     placement: 'top',
   },
   {
-    id: 'orders-panel',
+    id: 'downloads-panel',
     title: 'Downloads, Preferences & Profile',
-    description: 'Access your downloads and preferences from the top right buttons. Monitor your orders in real-time and see download progress. Customize your experience with preferences: change base map, select language, enable dark mode, or choose your location search provider. Log in to access your account, view order history, and access premium data products.',
+    description: 'Access your downloads and preferences from the top right buttons. Monitor download preparation in real time. Customize your experience with preferences: change base map, select language, enable dark mode, or choose your location search provider. Log in to access your account, view downloads, and access premium data products.',
     placement: 'top',
   },
 ];
@@ -119,7 +119,7 @@ type TourStepTranslation = Pick<TourStep, 'title' | 'description'> & Pick<TourSt
 const FRENCH_TOUR_STEPS: Record<'eodms' | 'napl', Record<string, TourStepTranslation>> = {
   eodms: {
     welcome: {
-      title: 'L’observation de la Terre au Canada. Toujours en action.',
+      title: 'L’observation de la Terre au Canada, toujours en action',
       description: 'À l’image de notre programme phare de radar à synthèse d’ouverture RADARSAT, la mission de RNCan est de faire progresser l’observation de la Terre jour et nuit, par tous les temps. Toujours en service. Découvrez l’observation de la Terre canadienne dans le nouvel EODMS, reconstruit pour répondre aux besoins de la communauté d’aujourd’hui.',
     },
     modernization: {
@@ -148,9 +148,9 @@ const FRENCH_TOUR_STEPS: Record<'eodms' | 'napl', Record<string, TourStepTransla
       title: 'Résultats et téléchargement',
       description: 'Affichez les résultats sous forme de miniatures ou de tableau. Passez des empreintes aux marqueurs ponctuels. Sélectionnez plusieurs résultats et commandez-les en un clic. La connexion est requise pour la plupart des données.',
     },
-    'orders-panel': {
+    'downloads-panel': {
       title: 'Téléchargements, préférences et profil',
-      description: 'Accédez aux téléchargements et aux préférences avec les boutons en haut à droite. Suivez vos commandes en temps réel et consultez leur progression. Personnalisez votre expérience : changez la carte de base, choisissez la langue, activez le mode sombre ou sélectionnez votre fournisseur de recherche de lieux. Connectez-vous pour accéder à votre compte, à l’historique des commandes et aux produits de données premium.',
+      description: 'Accédez aux téléchargements et aux préférences avec les boutons en haut à droite. Suivez la préparation de vos téléchargements en temps réel. Personnalisez votre expérience : changez la carte de base, choisissez la langue, activez le mode sombre ou sélectionnez votre fournisseur de recherche de lieux. Connectez-vous pour accéder à votre compte, aux téléchargements et aux produits de données premium.',
     },
   },
   napl: {

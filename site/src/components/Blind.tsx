@@ -13,11 +13,12 @@ interface BlindProps {
   width?: number;
   /** Lets focus leave the blind, e.g. for clipboard fallbacks or tooltips */
   disableEnforceFocus?: boolean;
+  ariaLabelledBy?: string;
   children: ReactNode;
 }
 
 /** A panel that unrolls down from under the top bar like a window blind. */
-export default function Blind({ open, onClose, align = 'left', width = 640, disableEnforceFocus, children }: BlindProps) {
+export default function Blind({ open, onClose, align = 'left', width = 640, disableEnforceFocus, ariaLabelledBy, children }: BlindProps) {
   const container = useContext(BlindContainerContext);
   const { t } = useContext(AppContext)!;
 
@@ -40,6 +41,7 @@ export default function Blind({ open, onClose, align = 'left', width = 640, disa
         backdrop: { onClick: handleClose, sx: { cursor: 'pointer' } },
         transition: { easing: { enter: 'cubic-bezier(0.2, 0.8, 0.2, 1)', exit: 'cubic-bezier(0.4, 0, 1, 1)' } },
         paper: {
+          'aria-labelledby': ariaLabelledBy,
           sx: {
             position: 'absolute',
             left: align === 'left' ? 0 : 'auto',

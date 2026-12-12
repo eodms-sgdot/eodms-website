@@ -523,10 +523,10 @@ function DownloadsTourStep() {
           <Stack spacing={2}>
             <Paper sx={{ p: 2, bgcolor: 'action.hover' }}>
               <Typography variant="subtitle2" sx={{ fontWeight: 'bold', mb: 1 }}>
-                📊 {t('tourOrderProgress')}
+                📊 {t('tourDownloadProgress')}
               </Typography>
               <Typography variant="body2">
-                {t('tourOrderProgressDetail')}
+                {t('tourDownloadProgressDetail')}
               </Typography>
             </Paper>
             <Paper sx={{ p: 2, bgcolor: 'action.hover' }}>
