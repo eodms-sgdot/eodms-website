@@ -1,6 +1,6 @@
 FROM ubuntu:26.04
 
-RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm curl unzip sudo vim-tiny
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm curl unzip
 WORKDIR /site
 RUN npm install
 ENTRYPOINT ["npm"]

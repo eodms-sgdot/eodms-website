@@ -35,6 +35,19 @@ dev.cmd
 The launcher runs `npm run start` in `site\server` and `npm run dev` in `site`.
 To stop each process, close its terminal window or press `Ctrl+C` there.
 
+### Container build
+
+The root `Containerfile` runs `npm ci` and builds the frontend into `/site/dist`.
+Copy the output to the host before deploying with the existing AWS CLI command:
+
+```cmd
+docker build -f Containerfile -t eodms-build .
+docker create --name eodms-build-output eodms-build
+docker cp eodms-build-output:/site/dist .\dist
+docker rm eodms-build-output
+aws s3 cp dist s3://<bucket>/<prefix>/ --recursive
+```
+
 Vite proxies `/aaa` through the local API proxy and routes `/search`, `/dds`,
 and `/processing` to the selected target. In `proxy` mode, all four API families
 use the same `EODMS_PROXY_PORT`. Production builds retain the relative paths;
