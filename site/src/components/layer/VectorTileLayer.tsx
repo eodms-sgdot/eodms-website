@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useMap } from "react-leaflet";
 import * as EsriVector from "esri-leaflet-vector";
+import { setWorkerUrl } from "maplibre-gl";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import type { Language } from "../../i18n";
 import { localizeCanadaBasemapStyle, type BasemapStyleLayer } from "../../utils/BasemapStyle";
 
@@ -16,6 +18,7 @@ export function VectorTileLayer({ url, language, attribution, apiKey } : VectorT
 
   useEffect(() => {
     if (!map || !url) return;
+    setWorkerUrl(maplibreWorkerUrl);
     
     const customLayer = EsriVector.vectorTileLayer(url, {
       apiKey: apiKey,

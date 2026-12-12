@@ -4,6 +4,12 @@ This template provides a minimal setup to get React working in Vite with HMR and
 
 ## Local Development
 
+Development linting uses ESLint 10.17.x and TypeScript ESLint 8.75.x, with
+patched minimatch dependencies. The lockfile includes ESLint's compatible,
+patched `cross-spawn` 7.1.2 dependency; cross-spawn 8 changes the API ESLint uses.
+Run `npm ci` in this directory to reproduce the audited dependency versions,
+including patched React Router, follow-redirects, and Zod releases.
+
 Install dependencies once:
 
 ```cmd
@@ -88,6 +94,12 @@ The app automatically shows the `PROXY` badge when running through the local
 Vite development server. No environment setting is needed.
 
 ## Basemaps
+
+Vector basemaps use `esri-leaflet-vector` 5.x, including
+[MapLibre 6 support (PR #249)](https://github.com/Esri/esri-leaflet-vector/pull/249),
+with its required MapLibre GL JS 6.4.1-or-newer peer dependency.
+Vite bundles the MapLibre module worker and its imports; the vector layer sets
+that worker URL before initialization, for both development and production builds.
 
 Coordinate entry and address/place search display a standard Leaflet pin with a
 permanent two-line caption (address, then `(latitude, longitude)`), rather than a rectangle.
