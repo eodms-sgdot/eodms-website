@@ -1,9 +1,6 @@
 FROM ubuntu:26.04
 
-RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm curl unzip
-RUN curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-RUN unzip awscliv2.zip
-RUN ./aws/install
-COPY . .
+RUN apt-get update && apt-get install -y --no-install-recommends nodejs npm
 WORKDIR /site
+COPY site/ .
 RUN npm ci && npm run build
