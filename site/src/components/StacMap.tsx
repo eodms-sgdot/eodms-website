@@ -26,6 +26,32 @@ import { getBaseMapAttribution, type BaseMap } from "../basemaps";
 import GeoJsonAoiImportControl from './GeoJsonAoiImportControl';
 import { AoiImportError, buildAoiSpatialFilter, getAoiParts, parseGeoJsonAoi, type AoiGeometry } from '../utils/GeoJsonAoi';
 import { getArcticMaximumResolution } from '../utils/ArcticView';
+import { formatLocationCaption, reverseGeocode } from '../services/ReverseGeocoding';
+import markerIconUrl from 'leaflet/dist/images/marker-icon.png';
+import markerIconRetinaUrl from 'leaflet/dist/images/marker-icon-2x.png';
+import markerShadowUrl from 'leaflet/dist/images/marker-shadow.png';
+
+interface LocationPoint {
+  longitude: number;
+  latitude: number;
+  address: string;
+  bbox: [number, number, number, number];
+}
+
+const locationIcon = L.icon({
+  iconUrl: markerIconUrl, iconRetinaUrl: markerIconRetinaUrl, shadowUrl: markerShadowUrl,
+  iconSize: [25, 41], iconAnchor: [12, 41], tooltipAnchor: [16, -28],
+  shadowSize: [41, 41],
+});
+
+function createLocationMarker(point: LocationPoint) {
+  const caption = formatLocationCaption(point.address, point.longitude, point.latitude);
+  const text = document.createElement('span');
+  text.textContent = caption;
+  text.style.whiteSpace = 'pre-line';
+  return L.marker([point.latitude, point.longitude], { icon: locationIcon, title: caption, alt: caption })
+    .bindTooltip(text, { permanent: true, direction: 'top' });
+}
 
 declare global { interface Window { L: typeof L; } }
 window.L = L;
@@ -376,7 +402,7 @@ function wrapToCanonicalWorld(feature: GeoJSON.Feature): GeoJSON.Feature {
  * @param {Function} props.onAoiDrawn - Callback to pass the generated BBOX up to the parent.
  * @param {Function} props.setBbox - Callback to clear the active AOI when it's removed.
  */
-function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, aoiBbox, aoiGeometry, onAoiImported, setBbox }: {
+function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, aoiBbox, aoiGeometry, onAoiImported, setBbox, locationPoint }: {
   onOpenCoordinateEntry: () => void;
   coordinateEntryLabel: string;
   drawnItemsRef: React.RefObject<L.FeatureGroup>;
@@ -384,6 +410,7 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
   aoiGeometry?: AoiGeometry | null;
   onAoiImported: StacMapProps['onAoiImported'];
   setBbox: (bbox: string | null) => void;
+  locationPoint: LocationPoint | null;
 }) {
   const map = useMap();
   const { t } = useContext(AppContext)!;
@@ -414,12 +441,17 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
       return;
     }
     layerGeometryRef.current = null;
+    if (locationPoint && locationPoint.bbox.join(',') === aoiBbox) {
+      drawnItems.clearLayers();
+      drawnItems.addLayer(createLocationMarker(locationPoint));
+      return;
+    }
     const coordinates = parseBbox(aoiBbox);
     if (drawnItems.getLayers().length === 0 && coordinates) {
       const [west, south, east, north] = coordinates;
       drawnItems.addLayer(L.rectangle([[south, west], [north, east]]));
     }
-  }, [aoiGeometry, aoiBbox, drawnItemsRef, renderAoiGeometry]);
+  }, [aoiGeometry, aoiBbox, drawnItemsRef, renderAoiGeometry, locationPoint]);
 
   useEffect(() => {
     const drawnItems = drawnItemsRef.current;
@@ -558,7 +590,7 @@ function createPointSearchBbox(longitude: number, latitude: number): [number, nu
 }
 
 /**
- * Drops a crosshair with a "Search here" chip wherever the user right-clicks on empty map.
+ * Adds a confirmation chip beside the location pin created by a right-click.
  * Ignores clicks that finish a draw, edit or delete gesture.
  */
 function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, color }: {
@@ -579,22 +611,24 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
 
   const icon = useMemo(() => L.divIcon({
     className: 'stac-search-here',
-    // Zero size so the crosshair centre sits exactly on the clicked point.
     iconSize: [0, 0],
-    html: `<span class="target" style="color:${color}"><svg width="28" height="28" viewBox="-14 -14 28 28" fill="none" stroke="currentColor" stroke-width="2">`
-      + `<circle class="pulse" r="8"/><circle r="8" fill="rgba(255,255,255,0.35)"/>`
-      + `<path d="M0 -13V-9M0 9V13M-13 0H-9M9 0H13"/><circle r="1.5" fill="currentColor" stroke="none"/></svg></span>`
-      + `<span class="chip" style="background:${color}">${label} &rarr;</span>`,
+    html: `<span class="chip" style="background:${color}">${label} &rarr;</span>`,
   }), [label, color]);
 
   useEffect(() => {
     const drawnItems = drawnItemsRef.current;
+    let active = true;
     const onAoiRemoved = () => {
-      pointRef.current = null;
-      setPoint(null);
+      // Replacing a pin to update its address must not dismiss the confirmation chip.
+      queueMicrotask(() => {
+        if (active && drawnItems.getLayers().length === 0) {
+          pointRef.current = null;
+          setPoint(null);
+        }
+      });
     };
     drawnItems.on('layerremove', onAoiRemoved);
-    return () => { drawnItems.off('layerremove', onAoiRemoved); };
+    return () => { active = false; drawnItems.off('layerremove', onAoiRemoved); };
   }, [drawnItemsRef]);
 
   useEffect(() => {
@@ -605,14 +639,14 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
     const onToolStop = () => { toolActive = false; toolStoppedAt = Date.now(); };
     // The click that ends a rectangle drag arrives just after draw:drawstop.
     const onContextMenu = (e: L.LeafletMouseEvent) => {
-      if (drawnItems.getLayers().length > 0) return;
+      if (drawnItems.getLayers().some(layer => !(layer instanceof L.Marker && layer.options.icon === locationIcon))) return;
       const target = e.originalEvent.target;
       if (target instanceof Element && target.closest('.stac-result-layer-control, .leaflet-control, .leaflet-interactive, .leaflet-marker-icon')) return;
       if (toolActive || Date.now() - toolStoppedAt <= 300) return;
       L.DomEvent.preventDefault(e.originalEvent);
       const candidate = e.latlng.wrap();
-      updatePoint(candidate);
       onCandidateSelected(candidate.lng, candidate.lat);
+      updatePoint(candidate);
     };
     const onMapClick = (e: L.LeafletMouseEvent) => {
       if (!pointRef.current) return;
@@ -652,16 +686,15 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
       title={label}
       alt={label}
       zIndexOffset={2000}
-      eventHandlers={{ click: () => { onCandidateSelected(point.lng, point.lat); updatePoint(null); } }}
+      eventHandlers={{ click: () => updatePoint(null) }}
     />
   );
 }
 
-function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsRef, selectedProvider, showBar}: {
-  onLocationSelected: (bbox: [number, number, number, number]) => void;
+function SearchControl({onPointSelected, searchLabel, clearLabel, selectedProvider, showBar}: {
+  onPointSelected: (point: LocationPoint) => void;
   searchLabel: string;
   clearLabel: string;
-  drawnItemsRef: React.RefObject<L.FeatureGroup>;
   selectedProvider: string;
   showBar: boolean;
 }) {
@@ -669,9 +702,6 @@ function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsR
   
   useEffect(() => {
 
-    const drawnItems = drawnItemsRef.current;
-    map.addLayer(drawnItems);
-    
     const provider = selectedProvider === 'osm' ? new OpenStreetMapProvider() : new GeolocatorProvider();
 
     const searchControl = new (GeoSearchControl as unknown as new (options: object) => L.Control)({
@@ -687,9 +717,10 @@ function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsR
 
     const handleShowLocation = (event:LeafletEvent) => {
 
-      drawnItemsRef.current?.clearLayers();
       const result = event as LeafletEvent & {location: SearchResult}
       const b = result.location.bounds;
+      const { x: longitude, y: latitude, label: address } = result.location;
+      let bbox = createPointSearchBbox(longitude, latitude);
       if (b) {
         // Leaflet geosearch returns bounds [[S,W],[N,E]]
         const southWest = L.latLng(b[0][0], b[0][1]);
@@ -697,18 +728,11 @@ function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsR
         const bounds = L.latLngBounds(southWest, northEast);
         fitMapBounds(map, bounds);
 
-        // Draw the bounding box on the map
-        const rectangle = L.rectangle(bounds, {
-          color: '#3388ff',
-          weight: 4,
-          opacity: 0.5,
-          fillColor: '#3388ff',
-          fillOpacity: 0.2,
-        });
-        drawnItemsRef.current?.addLayer(rectangle);
-
-        onLocationSelected([b[0][1], b[0][0], b[1][1], b[1][0]]);
+        bbox = [b[0][1], b[0][0], b[1][1], b[1][0]];
+      } else {
+        fitMapBounds(map, L.latLngBounds([[bbox[1], bbox[0]], [bbox[3], bbox[2]]]));
       }
+      onPointSelected({ longitude, latitude, address, bbox });
     };
     
     map.addControl(searchControl);
@@ -722,7 +746,7 @@ function SearchControl({onLocationSelected, searchLabel, clearLabel, drawnItemsR
       map.removeControl(searchControl);
       map.off('geosearch/showlocation', handleShowLocation);
     };
-  }, [map, searchLabel, clearLabel, onLocationSelected, drawnItemsRef, selectedProvider, showBar]);
+  }, [map, searchLabel, clearLabel, onPointSelected, selectedProvider, showBar]);
 
   return null;
 }
@@ -836,13 +860,7 @@ const FootprintStyles = () => {
     '.stac-map-action-chip': { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, width: 'max-content !important', height: 'auto !important' },
     '.stac-map-actions': { pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 4 },
     '.stac-map-primary-actions:empty, .stac-map-extra-actions:empty': { display: 'none' },
-    '@keyframes stacSearchPulse': {
-      from: { transform: 'scale(1)', opacity: 0.8 },
-      to: { transform: 'scale(2.2)', opacity: 0 },
-    },
     '.stac-search-here': { overflow: 'visible', cursor: 'pointer' },
-    '.stac-search-here .target': { position: 'absolute', left: -14, top: -14, width: 28, height: 28, display: 'block' },
-    '.stac-search-here .pulse': { transformBox: 'fill-box', transformOrigin: 'center', animation: 'stacSearchPulse 1.6s ease-out infinite' },
     '.stac-search-here .chip': {
       position: 'absolute',
       left: 18,
@@ -1045,7 +1063,7 @@ const FootprintStyles = () => {
     '.stac-search-here:hover .chip, .stac-search-here:focus-visible .chip': { filter: 'brightness(1.15)' },
     '@media (prefers-reduced-motion: reduce)': {
       '.stac-location-search-map .stac-instruction-highlight': { animation: 'none' },
-      '.stac-footprint, .stac-search-here .chip, .stac-search-here .pulse': { animation: 'none', transition: 'none' },
+      '.stac-footprint, .stac-search-here .chip': { animation: 'none', transition: 'none' },
     },
   }} />
   );
@@ -1079,18 +1097,33 @@ export default function StacMap(props: StacMapProps) {
   const { baseMapLayer } = useContext(AppContext)!;
   const previousViewRequestRef = useRef<MapViewRequest | null>(null);
   const [thumbnailRotations] = useState(() => new Map<string, number>());
+  const [locationPoint, setLocationPoint] = useState<LocationPoint | null>(null);
+  const [geocodingError, setGeocodingError] = useState(false);
+  const reverseRequestRef = useRef<AbortController | null>(null);
+  useEffect(() => () => reverseRequestRef.current?.abort(), []);
+  useEffect(() => {
+    if (!props.aoiBbox || props.aoiGeometry) reverseRequestRef.current?.abort();
+  }, [props.aoiBbox, props.aoiGeometry]);
+  useEffect(() => {
+    reverseRequestRef.current?.abort();
+  }, [props.clearAoiTrigger]);
   useEffect(() => {
     for (const id of thumbnailRotations.keys()) {
       if (!props.activeThumbnails?.[id]) thumbnailRotations.delete(id);
     }
   }, [props.activeThumbnails, thumbnailRotations]);
   // Leaflet layers and controls belong to one map and must not survive a CRS change.
-  return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} thumbnailRotations={thumbnailRotations} />;
+  return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} thumbnailRotations={thumbnailRotations} locationPoint={locationPoint} setLocationPoint={setLocationPoint} geocodingError={geocodingError} setGeocodingError={setGeocodingError} reverseRequestRef={reverseRequestRef} />;
 }
 
-function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, compactControls = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, mapCenterControls, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations }: StacMapProps & {
+function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, compactControls = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, mapCenterControls, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations, locationPoint, setLocationPoint, geocodingError, setGeocodingError, reverseRequestRef }: StacMapProps & {
   previousViewRequestRef: React.RefObject<MapViewRequest | null>;
   thumbnailRotations: Map<string, number>;
+  locationPoint: LocationPoint | null;
+  setLocationPoint: React.Dispatch<React.SetStateAction<LocationPoint | null>>;
+  geocodingError: boolean;
+  setGeocodingError: React.Dispatch<React.SetStateAction<boolean>>;
+  reverseRequestRef: React.RefObject<AbortController | null>;
 }) {
   const theme = useTheme();
   const brandColor = theme.palette.primary.main;
@@ -1129,27 +1162,42 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
     }
 
     setCoordinateDialogOpen(false);
-    const bbox = createPointSearchBbox(longitude, latitude);
-    replacePointAoi(bbox);
-    setCoordinateZoomBounds(bbox);
+    setCoordinateZoomBounds(handleCandidateSelected(longitude, latitude));
   };
 
-  const replacePointAoi = useCallback((bbox: [number, number, number, number]) => {
-    const rectangle = L.rectangle([[bbox[1], bbox[0]], [bbox[3], bbox[2]]]);
-    drawnItemsRef.current?.clearLayers();
-    setBbox(null);
-    drawnItemsRef.current?.addLayer(rectangle);
-    setBbox(bbox.join(','));
-  }, [setBbox]);
+  const replaceLocationAoi = useCallback((point: LocationPoint) => {
+    reverseRequestRef.current?.abort();
+    setGeocodingError(false);
+    setLocationPoint(point);
+    drawnItemsRef.current.clearLayers();
+    drawnItemsRef.current.addLayer(createLocationMarker(point));
+    onLocationSelected(point.bbox);
+  }, [onLocationSelected, setLocationPoint, setGeocodingError, reverseRequestRef]);
 
   const handleCandidateSelected = useCallback((longitude: number, latitude: number) => {
-    replacePointAoi(createPointSearchBbox(longitude, latitude));
-  }, [replacePointAoi]);
+    const bbox = createPointSearchBbox(longitude, latitude);
+    const point = { longitude, latitude, bbox, address: t('addressLookupPending') };
+    replaceLocationAoi(point);
+    const request = new AbortController();
+    reverseRequestRef.current = request;
+    void reverseGeocode(longitude, latitude, language, request.signal).then(address => {
+      if (!request.signal.aborted) setLocationPoint(current => current === point ? { ...point, address } : current);
+    }).catch((error: unknown) => {
+      if (request.signal.aborted) return;
+      console.error('Reverse geocoding failed', error);
+      setGeocodingError(true);
+      setLocationPoint(current => current === point ? { ...point, address: t('addressLookupUnavailable') } : current);
+    });
+    return bbox;
+  }, [replaceLocationAoi, reverseRequestRef, language, setLocationPoint, setGeocodingError, t]);
 
   const handleCancelSearchHere = useCallback(() => {
+    reverseRequestRef.current?.abort();
+    setLocationPoint(null);
+    setGeocodingError(false);
     drawnItemsRef.current?.clearLayers();
     setBbox(null);
-  }, [setBbox]);
+  }, [setBbox, setLocationPoint, setGeocodingError, reverseRequestRef]);
 
   return (
     <>
@@ -1186,8 +1234,9 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
         <></> // No layer found
       )
       }
-      <SearchControl onLocationSelected={onLocationSelected} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} drawnItemsRef={drawnItemsRef} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
-      <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox}/>
+      <SearchControl onPointSelected={replaceLocationAoi} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
+      <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox} locationPoint={locationPoint}/>
+      {geocodingError && locationPoint?.bbox.join(',') === aoiBbox && <Alert severity="error" onClose={() => setGeocodingError(false)} sx={{ position: 'absolute', bottom: 32, left: 48, right: 48, zIndex: 1000 }}>{t('reverseGeocodingError')}</Alert>}
       <ClearAoiController trigger={clearAoiTrigger} drawnItemsRef={drawnItemsRef} />
       <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} focusCanada={focusCanada} previousRequestRef={previousViewRequestRef} />
       <FootprintDensityController items={searchResults} onDensityChange={handleDensityChange} />

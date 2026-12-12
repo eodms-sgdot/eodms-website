@@ -89,6 +89,20 @@ Vite development server. No environment setting is needed.
 
 ## Basemaps
 
+Coordinate entry and address/place search display a standard Leaflet pin with a
+permanent two-line caption (address, then `(latitude, longitude)`), rather than a rectangle.
+Address search uses the provider selected in Preferences. Coordinate entry and
+right-click "Search here" use
+OpenStreetMap Nominatim reverse geocoding for both provider settings, in the
+current interface language. Lookup failures are reported while retaining the
+point. Search extents are unchanged: coordinate entry keeps its 5-metre buffer
+and address search uses the provider's bounds (or a 5-metre buffer if absent).
+Pins and captions are retained when switching basemaps.
+Right-clicking empty map space adds the same teardrop pin and address caption,
+with a "Search here" confirmation chip and a 5-metre search buffer. It can replace
+an existing location pin; drawn or imported AOIs still block this shortcut.
+Confirming retains the pin; clicking away or pressing Escape cancels it.
+
 Preferences offers OpenStreetMap, Canada Basemap - Transportation, and Arctic
 SDI. Arctic SDI uses the `arctic_cascading` WMTS layer with the Canada-centered
 EPSG:3573 tile matrix (zoom levels 0-10), rather than Web Mercator.
