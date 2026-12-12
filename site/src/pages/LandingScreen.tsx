@@ -58,6 +58,7 @@ import { isStagingEndpoint } from '../utils/StagingUtils';
 import { AoiImportError, buildAoiSpatialFilter, type AoiGeometry } from '../utils/GeoJsonAoi';
 import { readItemLink } from '../utils/ItemLink';
 import { MOBILE_DRAWER_SHADOW, MOBILE_DRAWER_Z_INDEX, TOP_TUCK_SHADOW } from '../utils/panelStyles';
+import AssetFolderDownloadProvider from '../components/AssetFolderDownloadProvider';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -883,6 +884,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   };
 
   return (
+    <AssetFolderDownloadProvider>
     <BlindContainerContext.Provider value={contentEl}>
     <Box sx={{
       display: 'flex',
@@ -1449,5 +1451,6 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       }, [experience.id, searchForTourDemo])}
     />
     </BlindContainerContext.Provider>
+    </AssetFolderDownloadProvider>
   );
 }

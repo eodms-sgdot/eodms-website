@@ -81,7 +81,9 @@ Signed-in EODMS users can track prepared downloads in the Downloads panel.
 For results with multiple public assets, the download menu can save all listed
 files to a chosen folder in browsers supporting the File System Access API.
 Files are streamed one at a time; the operation stops rather than replacing an
-existing file. The asset host must allow the site's origin through CORS.
+existing file. The progress panel shows the current file and supports
+cancellation; completed files remain in the folder, and an incomplete file may
+remain after cancellation. The asset host must allow the site's origin through CORS.
 Individual file links and Copy all links remain available as alternatives.
 
 The EODMS header's Resources panel groups alternate access options, external data, tools, help, and SAR Toolbox

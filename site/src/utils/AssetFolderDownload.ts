@@ -18,9 +18,17 @@ export class AssetFolderDownloadError extends Error {
   }
 }
 
-interface FolderAsset {
+export interface FolderAsset {
   href: string;
   title: string;
+}
+
+export interface FolderDownloadProgress {
+  saved: number;
+  total: number;
+  filename: string;
+  receivedBytes: number;
+  totalBytes: number | null;
 }
 
 type DownloadDirectory = Pick<FileSystemDirectoryHandle, 'getFileHandle'>;
@@ -40,18 +48,23 @@ function getFilename(href: string): string {
 export async function downloadAssetsToFolder(
   assets: readonly FolderAsset[],
   directory: DownloadDirectory,
-  onProgress: (saved: number, total: number) => void,
+  onProgress: (progress: FolderDownloadProgress) => void,
+  signal: AbortSignal,
   fetchAsset: typeof fetch = fetch,
 ): Promise<void> {
   let saved = 0;
-  onProgress(saved, assets.length);
   for (const asset of assets) {
+    signal.throwIfAborted();
     let filename: string;
     try {
       filename = getFilename(asset.href);
     } catch (error) {
       throw new AssetFolderDownloadError('invalidName', asset.title, saved, error);
     }
+    let receivedBytes = 0;
+    let totalBytes: number | null = null;
+    const reportProgress = () => onProgress({ saved, total: assets.length, filename, receivedBytes, totalBytes });
+    reportProgress();
 
     try {
       await directory.getFileHandle(filename);
@@ -62,24 +75,45 @@ export async function downloadAssetsToFolder(
         throw new AssetFolderDownloadError('save', filename, saved, error);
       }
     }
+    signal.throwIfAborted();
 
     let body: ReadableStream<Uint8Array>;
     try {
-      const response = await fetchAsset(asset.href, { credentials: 'omit' });
+      const response = await fetchAsset(asset.href, { credentials: 'omit', signal });
       if (!response.ok || !response.body) throw new Error(`HTTP ${response.status}`);
       body = response.body;
+      const length = response.headers.get('content-length');
+      const parsedLength = length === null ? NaN : Number(length);
+      totalBytes = Number.isSafeInteger(parsedLength) && parsedLength > 0 ? parsedLength : null;
+      reportProgress();
     } catch (error) {
+      if (signal.aborted) throw signal.reason;
       throw new AssetFolderDownloadError('download', filename, saved, error);
     }
 
     try {
+      signal.throwIfAborted();
       const file = await directory.getFileHandle(filename, { create: true });
+      signal.throwIfAborted();
       const writable = await file.createWritable();
-      await body.pipeTo(writable);
+      let lastReport = 0;
+      const progressStream = new TransformStream<Uint8Array, Uint8Array>({
+        transform(chunk, controller) {
+          receivedBytes += chunk.byteLength;
+          const now = Date.now();
+          if (now - lastReport >= 250) {
+            lastReport = now;
+            reportProgress();
+          }
+          controller.enqueue(chunk);
+        },
+      });
+      await body.pipeThrough(progressStream, { signal }).pipeTo(writable, { signal });
     } catch (error) {
+      if (signal.aborted) throw signal.reason;
       throw new AssetFolderDownloadError('save', filename, saved, error);
     }
     saved += 1;
-    onProgress(saved, assets.length);
+    reportProgress();
   }
 }
