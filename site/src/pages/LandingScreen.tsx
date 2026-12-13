@@ -938,7 +938,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       <AppBar position="static" color="default" sx={{ zIndex: (theme) => theme.zIndex.drawer + 1}}>
         <Toolbar variant="dense" sx={{
           display: 'grid',
-          gridTemplateColumns: isMobile ? 'max-content minmax(0, 1fr) max-content' : 'minmax(0, 1fr) max-content',
+          gridTemplateColumns: 'minmax(0, 1fr) max-content',
           px: { xs: 1, sm: 2 },
         }}>
           <Box sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
@@ -967,15 +967,15 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             />
           </Box>
           <Divider orientation="vertical" flexItem variant="middle" sx={{ mr: 1.5, '@media (max-width: 480px)': { mr: 0.5 } }} />
-          {!isMobile && (
-            <Typography component="div" variant="body2" sx={{
-              fontWeight: 700,
-              lineHeight: 1.2, px: 1, py: 0.5, minWidth: 0, flexShrink: 1,
-              maxWidth: 'min(38vw, 420px)', overflowWrap: 'anywhere',
-            }}>
-              {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
-            </Typography>
-          )}
+          <Typography component="div" variant="body2" sx={{
+            fontWeight: 700,
+            lineHeight: 1.2, px: isMobile ? 0.5 : 1, py: 0.5, minWidth: 0, flexShrink: 1,
+            maxWidth: isMobile ? undefined : 'min(38vw, 420px)', overflowWrap: 'anywhere',
+          }}>
+            {isMobile
+              ? experience.id === 'napl' ? t('naplTitle') : 'EODMS'
+              : t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
+          </Typography>
           <Chip
             label="BETA"
             size="small"
@@ -1018,14 +1018,6 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
           </Box>
 
           </Box>
-          {isMobile && <Typography component="div" variant="body2" sx={{
-            textAlign: 'center', fontWeight: 700,
-            lineHeight: 1.2, px: 0.5, py: 0.5, overflowWrap: 'anywhere',
-            '@media (max-width: 480px)': { textWrap: 'balance' },
-          }}>
-            {experience.id === 'napl' ? t('naplTitle') : 'EODMS'}
-          </Typography>}
-
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: isMobile ? 0.25 : 0.5, minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
             <Tooltip title={authToken && firstName ? `${t('hello')}${firstName}` : t('provideAuth')}>
