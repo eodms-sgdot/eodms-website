@@ -176,7 +176,8 @@ scrolling horizontally. Other columns continue to scroll normally.
 
 The EODMS search panel has collapsible collections (expanded by default) and dates, with the selected
 criteria summarized when closed. The sort icon beside Search indicates whether
-results are newest-first or oldest-first. On the map, a focused EODMS item's
+results are newest-first or oldest-first. Applied collection, filter, and sort
+changes take effect immediately and clear stale results. On the map, a focused EODMS item's
 label offers the same available order/download action as its result and a
 thumbnail overlay toggle. NAPL offers the same actions alongside its thumbnail
 rotation control. Map thumbnail opacity defaults to 80% and can be changed in
@@ -267,9 +268,10 @@ sets year/month/day and preserves time parts, including blanks. Delete clears a
 segment; Backspace removes a digit. The inline info note explains these controls
 in English and French.
 
-Partial values persist with the existing search preferences, including missing
-intermediate parts so invalid input is not silently lost. Validation blocks
-invalid/reversed ranges before sending requests or clearing the previous results.
+Partial values, including missing intermediate parts, are retained while editing.
+Search and Copy Search URL use the latest typed value immediately; changing the
+date clears stale search results. Validation blocks invalid or reversed ranges
+before sending requests. Search criteria are not saved across page reloads.
 Date-type collection filters share the same controls and endpoint normalization.
 Run `npm run test:dates` with Node.js 22.18+ for normalization regression tests.
 

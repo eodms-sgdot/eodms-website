@@ -1,18 +1,18 @@
-import React, { useEffect, useState, useContext, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useContext, useCallback, useRef, useSyncExternalStore } from 'react';
 import { Box, ButtonBase, Typography, Checkbox, Collapse, FormGroup, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
-import type { STACCollection } from '../types'; 
+import type { FilterValue, STACCollection } from '../types';
+import type { ValueStore } from '../utils/ValueStore';
 import type { TranslationKey } from '../i18n';
 import SearchFilterSection from './SearchFilterSection';
 import SearchDateSection from './datepicker/SearchDateSection';
-import SearchSortMenu from './SearchSortMenu';
+import { SearchSortControl } from './SearchSortMenu';
 import SearchSection from './SearchSection';
 import SearchInstructions from './SearchInstructions';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
-import { isCountedFilter } from '../utils/FilterBuilder';
 import SearchIcon from '@mui/icons-material/Search';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
@@ -41,11 +41,13 @@ export interface SearchPanelProps {
   /** Change whether the NAPL experience searches open-data products */
   onNaplOpenDataChange: (openData: boolean) => void;
   /** Array of collections currently selected by the user */
-  selectedCollections: STACCollection[];
+  collectionStore: ValueStore<STACCollection[]>;
   /** Retain a linked collection while the catalog list is refreshed. */
   linkedCollectionId?: string;
   /** State setter for updating the selected collections */
   setSelectedCollections: React.Dispatch<React.SetStateAction<STACCollection[]>>;
+  filterStore: ValueStore<Record<string, FilterValue[]>>;
+  setFilters: (filters: Record<string, FilterValue[]>) => void;
   /** Callback when all available collections are loaded */
   onCollectionsLoaded?: (collections: STACCollection[]) => void;
   /** The maximum number of records to return from the STAC search */
@@ -69,7 +71,7 @@ export interface SearchPanelProps {
   /** Boolean indicating if the STAC endpoint supports sorting */
   supportsSorting: boolean;
   /** The current sort order */
-  sortby: string;
+  sortStore: ValueStore<string>;
   /** State setter for the sort order */
   setSortby: (val: string) => void;
   /** Callback to execute a search */
@@ -87,11 +89,11 @@ export interface SearchPanelProps {
  * @returns {JSX.Element} The rendered Search Panel drawer content.
  */
 export default function SearchPanel({ 
-  stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, selectedCollections, linkedCollectionId, setSelectedCollections, onCollectionsLoaded,
+  stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, collectionStore, linkedCollectionId, setSelectedCollections, filterStore, setFilters, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose
+  supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose
 }: SearchPanelProps) {
-  
+  const selectedCollections = useSyncExternalStore(collectionStore.subscribe, collectionStore.getSnapshot, collectionStore.getSnapshot);
   const [collections, setCollections] = useState<STACCollection[]>([]);
   const [loading, setLoading] = useState(false);
   const [collectionInfoId, setCollectionInfoId] = useState<string | null>(null);
@@ -106,8 +108,6 @@ export default function SearchPanel({
     setRefreshExpiry,
     setIsAuthOpen,
     setAuthErrorMessage,
-    filters,
-    setFilters,
     getValidAuthToken,
     t,
   } = useContext(AppContext)!;
@@ -115,28 +115,6 @@ export default function SearchPanel({
   // Identifies what the list shows; a refreshed token keeps it, so that refetch runs silently.
   const listKey = `${stacEndpoint}|${!!authToken}|${fixedCollectionId ?? ''}`;
   const lastListKey = useRef<string | null>(null);
-
-  /**
-   * Function that counts the currently applied filters
-   * @returns The number of currently applied filters
-   */
-  const countFilters = useCallback((collectionName?: string):number => {
-    let count = 0;
-
-    if (filters) {
-      Object.keys(filters)
-        .filter(name => collectionName ? name === collectionName : !fixedCollectionId || name === fixedCollectionId)
-        .forEach((name) => {
-          filters[name].forEach((filterValue) => {
-              if(isCountedFilter(filterValue)) {
-                count = count + 1;
-              }
-          });  
-      });
-    };
-
-    return count;
-  }, [filters, fixedCollectionId]);
 
   useEffect(() => {
     /**
@@ -208,14 +186,14 @@ export default function SearchPanel({
   const clearFilters = useCallback(() => {
     setFilters({});
     localStorage.removeItem(fields.filters);
-  }, []);
+  }, [setFilters]);
 
   const clearCollectionFilters = useCallback((collectionName: string) => {
-    const updatedFilters = { ...filters };
+    const updatedFilters = { ...filterStore.getSnapshot() };
     delete updatedFilters[collectionName];
     setFilters(updatedFilters);
     if (Object.keys(updatedFilters).length === 0) localStorage.removeItem(fields.filters);
-  }, [filters, setFilters]);
+  }, [filterStore, setFilters]);
 
   /**
    * Function that clears the selected collections
@@ -233,6 +211,7 @@ export default function SearchPanel({
    * @param collection The checked/unchecked collection
    */
   const toggleCollection = ((collection: STACCollection) => {
+    const filters = filterStore.getSnapshot();
     // Without item-search only one collection can be queried, so selecting replaces the selection.
     if(!supportsSearch && !isCollectionSelected(selectedCollections, collection)) {
       setFilters({ [collection.id]: [] });
@@ -336,7 +315,8 @@ export default function SearchPanel({
       collectionsError={collectionsError ? `${t(collectionsError.key)}${collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}` : null}
       naplOpenData={naplOpenData}
       onNaplOpenDataChange={onNaplOpenDataChange}
-      filterCount={countFilters(fixedCollectionId)}
+      filterStore={filterStore}
+      setFilters={setFilters}
       clearFilters={() => clearCollectionFilters(fixedCollectionId)}
       searchTemporal={searchTemporal}
       setSearchTemporal={setSearchTemporal}
@@ -345,7 +325,7 @@ export default function SearchPanel({
       endDate={endDate}
       setEndDate={setEndDate}
       supportsSorting={supportsSorting}
-      sortby={sortby}
+      sortStore={sortStore}
       setSortby={setSortby}
       executeSearch={executeSearch}
       onMapControlHint={onMapControlHint}
@@ -441,17 +421,19 @@ export default function SearchPanel({
               selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}
               getCollectionDisplayName={fixedCollectionId ? undefined : getEodmsCollectionDisplayName}
               searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
-              startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} />
+              initialStartDate={startDate} onStartDateChange={setStartDate}
+              initialEndDate={endDate} onEndDateChange={setEndDate} />
           </Box>
           <Box sx={{ mt: 1 }}>
             <SearchFilterSection
               selectedCollections={selectedCollections} loading={loading}
-              filterCount={countFilters()} clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
+              filterStore={filterStore} setFilters={setFilters} fixedCollectionId={fixedCollectionId}
+              clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
               customAndAnytimeOnly={showNaplCollectionToggle} prioritizeNaplQueryables={showNaplCollectionToggle} />
           </Box>
           {supportsSorting && <Box sx={{ mt: 1 }}>
-            <SearchSortMenu
-              sortby={sortby} setSortby={setSortby} disabled={selectedCollections.length > 1} />
+            <SearchSortControl
+              sortStore={sortStore} setSortby={setSortby} disabled={selectedCollections.length > 1} />
           </Box>}
         {showNaplCollectionToggle && !fixedCollectionId && (
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mx: 2, mt: 1.5 }}>

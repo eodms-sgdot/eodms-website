@@ -1,7 +1,17 @@
-import { useContext } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 import { FormControlLabel, Radio, RadioGroup } from '@mui/material';
 import { AppContext } from '../AppContext';
 import SearchSection from './SearchSection';
+import type { ValueStore } from '../utils/ValueStore';
+
+export function SearchSortControl({ sortStore, setSortby, disabled = false }: {
+  sortStore: ValueStore<string>;
+  setSortby: (value: string) => void;
+  disabled?: boolean;
+}) {
+  const sortby = useSyncExternalStore(sortStore.subscribe, sortStore.getSnapshot, sortStore.getSnapshot);
+  return <SearchSortMenu sortby={sortby} setSortby={setSortby} disabled={disabled} />;
+}
 
 export default function SearchSortMenu({ sortby, setSortby, disabled = false, defaultOpen = false }: {
   sortby: string;

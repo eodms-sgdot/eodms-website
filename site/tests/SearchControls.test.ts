@@ -8,11 +8,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import { getEodmsCollectionDisplayName } from '../src/utils/CollectionDisplayName.ts';
+import { createValueStore } from '../src/utils/ValueStore.ts';
 
 let server;
 let cacheDir;
 let SearchDateSection;
 let SearchSortMenu;
+let SearchSortControl;
+let SearchFilterSection;
 let CollectionTimelinePicker;
 let SearchPanel;
 let EodmsWelcome;
@@ -27,7 +30,8 @@ before(async () => {
     optimizeDeps: { noDiscovery: true },
   });
   ({ default: SearchDateSection } = await server.ssrLoadModule('/src/components/datepicker/SearchDateSection.tsx'));
-  ({ default: SearchSortMenu } = await server.ssrLoadModule('/src/components/SearchSortMenu.tsx'));
+  ({ default: SearchSortMenu, SearchSortControl } = await server.ssrLoadModule('/src/components/SearchSortMenu.tsx'));
+  ({ default: SearchFilterSection } = await server.ssrLoadModule('/src/components/SearchFilterSection.tsx'));
   ({ default: CollectionTimelinePicker } = await server.ssrLoadModule('/src/components/datepicker/CollectionTimelinePicker.tsx'));
   ({ default: SearchPanel } = await server.ssrLoadModule('/src/components/SearchPanel.tsx'));
   ({ default: EodmsWelcome } = await server.ssrLoadModule('/src/components/EodmsWelcome.tsx'));
@@ -40,10 +44,19 @@ after(async () => {
   if (cacheDir) await rm(cacheDir, { recursive: true, force: true });
 });
 
-const render = (component, props, language = 'en', filters = {}) => renderToStaticMarkup(
-  createElement(AppContext.Provider, { value: { language, filters, t: key => translations[language][key] } },
-    createElement(component, props)),
-);
+const render = (component, props, language = 'en', filters = {}) => {
+  const componentProps = component === SearchPanel ? {
+    ...props,
+    collectionStore: createValueStore(props.selectedCollections ?? []),
+    filterStore: createValueStore(filters),
+    setFilters: () => {},
+    sortStore: createValueStore(props.sortby ?? '-datetime'),
+  } : props;
+  return renderToStaticMarkup(
+    createElement(AppContext.Provider, { value: { language, t: key => translations[language][key] } },
+      createElement(component, componentProps)),
+  );
+};
 
 test('welcome branding uses the updated tagline in both languages', () => {
   assert.match(render(EodmsWelcome, {}), /<h1[^>]*>EODMS \| Canada’s EO Always On<\/h1>/);
@@ -51,12 +64,21 @@ test('welcome branding uses the updated tagline in both languages', () => {
 });
 
 test('collapsed dates summarize relative, open and invalid criteria in both languages', () => {
-  const props = { selectedCollections: [], setSearchTemporal: () => {}, setStartDate: () => {}, setEndDate: () => {} };
-  assert.match(render(SearchDateSection, { ...props, searchTemporal: '30', startDate: '', endDate: '' }), /Last 30 days/);
-  assert.match(render(SearchDateSection, { ...props, searchTemporal: '30', startDate: '', endDate: '' }, 'fr'), /30 derniers jours/);
-  assert.match(render(SearchDateSection, { ...props, searchTemporal: 'custom', startDate: '..', endDate: '1985' }), /… – 1985/);
-  assert.match(render(SearchDateSection, { ...props, searchTemporal: 'custom', startDate: '1985', endDate: '1970' }), /Invalid dates/);
-  assert.match(render(SearchDateSection, { ...props, searchTemporal: 'custom', startDate: '..', endDate: '' }), /Anytime/);
+  const props = { selectedCollections: [], setSearchTemporal: () => {}, onStartDateChange: () => {}, onEndDateChange: () => {} };
+  assert.match(render(SearchDateSection, { ...props, searchTemporal: '30', initialStartDate: '', initialEndDate: '' }), /Last 30 days/);
+  assert.match(render(SearchDateSection, { ...props, searchTemporal: '30', initialStartDate: '', initialEndDate: '' }, 'fr'), /30 derniers jours/);
+  assert.match(render(SearchDateSection, { ...props, searchTemporal: 'custom', initialStartDate: '..', initialEndDate: '1985' }), /… – 1985/);
+  assert.match(render(SearchDateSection, { ...props, searchTemporal: 'custom', initialStartDate: '1985', initialEndDate: '1970' }), /Invalid dates/);
+  assert.match(render(SearchDateSection, { ...props, searchTemporal: 'custom', initialStartDate: '..', initialEndDate: '' }), /Anytime/);
+});
+
+test('date section initializes its local values from current search dates', () => {
+  const markup = render(SearchDateSection, {
+    selectedCollections: [], searchTemporal: 'custom', setSearchTemporal: () => {},
+    initialStartDate: '2024', onStartDateChange: () => {},
+    initialEndDate: '2025', onEndDateChange: () => {},
+  });
+  assert.match(markup, /Start Date: 2024, End Date: 2025/);
 });
 
 test('sort accordion summarizes the selected option and offers all sort orders', () => {
@@ -71,6 +93,20 @@ test('sort accordion summarizes the selected option and offers all sort orders',
     assert.ok(markup.includes('Oldest First'));
   }
   assert.match(render(SearchSortMenu, { sortby: '-datetime', setSortby: () => {}, disabled: true }), /disabled/);
+});
+
+test('shared filter and sort sections render the current store values', () => {
+  const filterStore = createValueStore({ test: [{ id: 'name-0', fieldKey: 'name', type: 'string', operation: '=', value: 'first' }] });
+  const sortStore = createValueStore('-datetime');
+  const props = {
+    selectedCollections: [{ id: 'test', links: [] }], loading: false,
+    filterStore, setFilters: () => {}, clearFilters: () => {},
+  };
+  assert.match(render(SearchFilterSection, props), /name = first/);
+  filterStore.set({ test: [{ id: 'name-0', fieldKey: 'name', type: 'string', operation: '=', value: 'second' }] });
+  assert.match(render(SearchFilterSection, props), /name = second/);
+  sortStore.set('+datetime');
+  assert.match(render(SearchSortControl, { sortStore, setSortby: () => {} }), /Oldest First/);
 });
 
 test('timeline exposes a localized reset action even for an invalid range', () => {

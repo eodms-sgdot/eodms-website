@@ -2,12 +2,13 @@ import { useContext } from 'react';
 import { Alert, Box, Button, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import { AppContext } from '../AppContext';
-import type { STACCollection } from '../types';
+import type { FilterValue, STACCollection } from '../types';
+import type { ValueStore } from '../utils/ValueStore';
 import NaplWelcome from './NaplWelcome';
 import NaplContactInfo from './NaplContactInfo';
 import SearchDateSection from './datepicker/SearchDateSection';
 import SearchFilterSection from './SearchFilterSection';
-import SearchSortMenu from './SearchSortMenu';
+import { SearchSortControl } from './SearchSortMenu';
 import SearchInstructions from './SearchInstructions';
 import SearchPanelLayout from './SearchPanelLayout';
 
@@ -18,7 +19,8 @@ interface NaplSearchPanelProps {
   collectionsError: string | null;
   naplOpenData: boolean;
   onNaplOpenDataChange: (openData: boolean) => void;
-  filterCount: number;
+  filterStore: ValueStore<Record<string, FilterValue[]>>;
+  setFilters: (filters: Record<string, FilterValue[]>) => void;
   clearFilters: () => void;
   searchTemporal: string;
   setSearchTemporal: (value: string) => void;
@@ -27,7 +29,7 @@ interface NaplSearchPanelProps {
   endDate: string;
   setEndDate: (value: string) => void;
   supportsSorting: boolean;
-  sortby: string;
+  sortStore: ValueStore<string>;
   setSortby: (value: string) => void;
   executeSearch: () => void;
   onMapControlHint: (control: 'location' | 'draw') => void;
@@ -37,8 +39,8 @@ interface NaplSearchPanelProps {
 
 export default function NaplSearchPanel({
   collectionId, selectedCollections, loading, collectionsError, naplOpenData, onNaplOpenDataChange,
-  filterCount, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
-  setEndDate, supportsSorting, sortby, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose,
+  filterStore, setFilters, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
+  setEndDate, supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose,
 }: NaplSearchPanelProps) {
   const { t } = useContext(AppContext)!;
   const canFilter = !loading && selectedCollections.length === 1 && selectedCollections[0].id === collectionId;
@@ -93,10 +95,12 @@ export default function NaplSearchPanel({
       <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
         <Box><SearchDateSection customAndAnytimeOnly selectedCollections={selectedCollections}
           searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
-          startDate={startDate} setStartDate={setStartDate} endDate={endDate} setEndDate={setEndDate} /></Box>
+          initialStartDate={startDate} onStartDateChange={setStartDate}
+          initialEndDate={endDate} onEndDateChange={setEndDate} /></Box>
         <Box><SearchFilterSection selectedCollections={selectedCollections} loading={!canFilter}
-          filterCount={filterCount} clearFilters={clearFilters} customAndAnytimeOnly prioritizeNaplQueryables /></Box>
-        {supportsSorting && <Box><SearchSortMenu sortby={sortby} setSortby={setSortby} /></Box>}
+          filterStore={filterStore} setFilters={setFilters} fixedCollectionId={collectionId}
+          clearFilters={clearFilters} customAndAnytimeOnly prioritizeNaplQueryables /></Box>
+        {supportsSorting && <Box><SearchSortControl sortStore={sortStore} setSortby={setSortby} /></Box>}
       </Box>
     </SearchPanelLayout>
   );

@@ -14,6 +14,8 @@ import { isStagingEndpoint } from './utils/StagingUtils';
 import { useOrderPolling } from './hooks/useOrderPolling';
 import { isRefreshRequired, isRefreshTokenExpired, refreshAuthenticationToken } from './services/AAAService';
 import { decodeJWTPayload } from './utils/JWTUtils';
+import { createSearchDateStore } from './utils/SearchDateStore';
+import { createValueStore } from './utils/ValueStore';
 import type { ExplorerExperience } from './experiences';
 import axios from 'axios';
 
@@ -102,8 +104,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
   const [searchLimit, setSearchLimit] = useState<number>(100);
 
   const [searchTemporal, setSearchTemporal] = useState<string>('anytime');
-  const [searchStartDate, setSearchStartDate] = useState<string>('');
-  const [searchEndDate, setSearchEndDate] = useState<string>('');
+  const [searchDates] = useState(createSearchDateStore);
   const [locationSearchProvider, setLocationSearchProvider] = useState<string>(() => localStorage.getItem(fields.locationSearchProvider) ?? 'osm');
   const [thumbnailOpacity, setThumbnailOpacity] = useState(() => getThumbnailOpacity(localStorage));
 
@@ -137,7 +138,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
     return getBaseMap(savedBaseMapId)?.name ?? 'cbmt';
   });
   const [baseMapLayer, setBaseMapLayer] = useState<BaseMap|undefined>(() => getBaseMap(baseMapId));
-  const [filters, setFilters] = useState<Record<string, FilterValue[]>>({});
+  const [filterStore] = useState(() => createValueStore<Record<string, FilterValue[]>>({}));
 
   const refreshInFlight = useRef<Promise<string> | null>(null);
 
@@ -325,8 +326,6 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
       baseMapLayer, setBaseMapLayer,
       searchLimit, setSearchLimit,
       searchTemporal, setSearchTemporal,
-      searchStartDate, setSearchStartDate,
-      searchEndDate, setSearchEndDate,
       locationSearchProvider, setLocationSearchProvider,
       thumbnailOpacity, setThumbnailOpacity,
       bbox, setBbox,
@@ -338,7 +337,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
       isAuthOpen, setIsAuthOpen,
       authErrorMessage, setAuthErrorMessage,
       language, setLanguage, 
-      filters, setFilters, t,
+      t,
       orders, isOrderingSupported, triggerNewOrder, expireOrder, refreshOrderStatus, clearOrderHistory
     }}>
       <ThemeProvider theme={displayMode === "light" ? lightMode : displayMode === "dark" ? darkMode : lightMode}>
@@ -348,7 +347,7 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
           <Routes>
             <Route path="/" element={experience.id === 'napl' && !canAccessNapl
               ? <RedirectToDefaultEntry />
-              : <LandingScreen experience={experience} />} />
+              : <LandingScreen experience={experience} searchDates={searchDates} filterStore={filterStore} />} />
             <Route path="/tour" element={<Navigate to="/?tour=start" replace />} />
             <Route path="/animations" element={<AnimationsScreen />} />
             {import.meta.env.DEV && <Route path="/date-prototype" element={<DateFieldPrototype />} />}

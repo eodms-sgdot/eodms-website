@@ -72,7 +72,7 @@ import AssetDownloadButton, { type DownloadableAsset } from "./AssetDownloadButt
 import { getNaplOrderOptions, NaplHttpError, normalizeNaplSelection, submitNaplOrder, type NaplOrderOptions, type NaplOrderSelection } from "../services/NaplOrderService";
 import type { ExplorerExperience } from "../experiences";
 import NaplContactInfo from "./NaplContactInfo";
-import { getNaplCartCounts, loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
+import { getNaplCartCounts, getNaplCartItemLabel, getNaplItemLabel, loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
 import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 import { getNaplMetadataLabel } from "../utils/QueryableFilterUtils";
 import { getThumbnailUrl } from "../utils/ItemLink";
@@ -107,38 +107,14 @@ const getDirectAssets = (item: STACItem): DownloadableAsset[] =>
     .sort((a, b) => a.rank - b.rank)
     .map(({ key, title, href }) => ({ key, title, href }));
 
-const getNaplCartItemLabel = (
-  item: STACItem,
-  labels: { roll: string; photo: string; unavailable: string },
-) => {
-  const roll = item.properties.roll_number;
-  const photo = item.properties.photo_number;
-  const dateStr = (item.properties.start_datetime || item.properties.datetime) as string | undefined;
-  const hasRoll = roll !== null && roll !== undefined && String(roll).trim() !== "";
-  const hasPhoto = photo !== null && photo !== undefined && String(photo).trim() !== "";
-  let label = `${labels.roll} ${hasRoll ? String(roll) : "-"} / ${labels.photo} ${hasPhoto ? String(photo) : "-"}`;
-  if (!hasRoll && !hasPhoto) label = labels.unavailable;
-  if (dateStr && typeof dateStr === "string") {
-    try {
-      const date = new Date(dateStr);
-      if (!Number.isNaN(date.getTime())) {
-        label += ` · ${date.toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" })}`;
-      }
-    } catch {
-      // ignore invalid dates
-    }
-  }
-  return label;
-};
-
 function NaplCartThumbnail({ url, unavailable }: { url?: string; unavailable: string }) {
   const [failedUrl, setFailedUrl] = useState<string>();
   return url && failedUrl !== url ? (
     <Box component="img" src={url} alt="" loading="lazy"
       onError={() => setFailedUrl(url)}
-      sx={{ display: "block", maxWidth: "100%", width: "auto", height: 120, objectFit: "contain", mb: 2.5 }} />
+      sx={{ display: "block", maxWidth: { xs: 90, sm: 160 }, width: "auto", height: 120, objectFit: "contain", flexShrink: 0 }} />
   ) : (
-    <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2.5 }}>
+    <Typography variant="caption" color="text.secondary" component="p" sx={{ maxWidth: { xs: 90, sm: 160 }, flexShrink: 0 }}>
       {unavailable}
     </Typography>
   );
@@ -220,31 +196,6 @@ const loadColumnPrefs = (): string[] | null => {
 const formatElapsed = (ms: number) => {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(totalSeconds / 60)}:${String(totalSeconds % 60).padStart(2, "0")}`;
-};
-
-/**
- * Get a prettier display label for a NAPL item.
- * Uses order_key if available, otherwise creates a label from roll_number and photo_number with an asterisk.
- * Format: "roll*photo" (e.g., "A12858*007")
- */
-const getNaplItemLabel = (item: STACItem): string => {
-  const orderKey = item.properties?.order_key;
-  if (orderKey) {
-    return String(orderKey);
-  }
-
-  // Create prettier placeholder using roll_number and photo_number
-  const roll = item.properties?.roll_number;
-  const photo = item.properties?.photo_number;
-  
-  if (roll || photo) {
-    const rollStr = roll ? String(roll) : "";
-    const photoStr = photo ? String(photo) : "";
-    return `${rollStr}${rollStr && photoStr ? "_" : ""}${photoStr}*`;
-  }
-
-  // Fallback to item id if no order_key, roll_number, or photo_number
-  return item.id;
 };
 
 /**
@@ -525,18 +476,20 @@ export default function ResultsPanel({
     ? (!userId || !authToken) && cartItems.some(item => !item.assets.product || needsLogin(item))
     : !userId && cartItems.some(needsLogin);
 
-  const createNaplCartEntry = (item: STACItem): NaplCartEntry => ({
-    id: crypto.randomUUID(),
-    itemId: item.id,
-    quantity: 1,
-    label: getNaplCartItemLabel(item, {
-      roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
-    }),
-    thumbnailUrl: buildThumbUrl(item),
-    options: naplOptions
-      ? normalizeNaplSelection({ media_type: naplOptions.media_types[0] ?? "" }, naplOptions)
-      : { media_type: "" },
-  });
+  const createNaplCartEntry = (item: STACItem): NaplCartEntry => {
+    const date = item.properties.start_datetime || item.properties.datetime;
+    return {
+      id: crypto.randomUUID(),
+      itemId: item.id,
+      quantity: 1,
+      label: getNaplCartItemLabel(item),
+      startDateTime: typeof date === "string" ? date : undefined,
+      thumbnailUrl: buildThumbUrl(item),
+      options: naplOptions
+        ? normalizeNaplSelection({ media_type: naplOptions.media_types[0] ?? "" }, naplOptions)
+        : { media_type: "" },
+    };
+  };
 
   const addSelectedItemsToNaplCart = (items: STACItem[]) => {
     const existingIds = new Set(naplCartItemsRef.current.map(entry => entry.itemId));
@@ -629,16 +582,22 @@ export default function ResultsPanel({
           id: crypto.randomUUID(),
           itemId: item.id,
           quantity: 1,
-          label: getNaplCartItemLabel(item, {
-            roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
-          }),
+          label: getNaplCartItemLabel(item),
           startDateTime: newItemDate,
           thumbnailUrl: buildThumbUrl(item),
           options: normalizeNaplSelection(templateOptions, options),
         };
       });
+      const availableItems = new Map([...loadedResults, ...results].map(item => [item.id, item]));
       setNaplCartItems(previous => [
-        ...previous.map(entry => ({ ...entry, options: normalizeNaplSelection(entry.options, options) })),
+        ...previous.map(entry => {
+          const item = availableItems.get(entry.itemId);
+          return {
+            ...entry,
+            label: item ? getNaplCartItemLabel(item) : entry.label,
+            options: normalizeNaplSelection(entry.options, options),
+          };
+        }),
         ...entries,
       ]);
     } catch (error) {
@@ -1849,11 +1808,12 @@ export default function ResultsPanel({
                   </IconButton></span>
                 </Tooltip>
               </Box>
-              <NaplCartThumbnail
-                url={getNaplCartThumbnailUrl(item)}
-                unavailable={t("thumbnailUnavailable")}
-              />
-              <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2.5 }}>
+              <Box sx={{ display: "flex", alignItems: "flex-start", gap: 3 }}>
+                <NaplCartThumbnail
+                  url={getNaplCartThumbnailUrl(item)}
+                  unavailable={t("thumbnailUnavailable")}
+                />
+                <Box sx={{ display: "grid", gap: 3, flex: 1, minWidth: 0 }}>
                 <TextField select size="small" fullWidth label={t("naplMediaType")} disabled={naplSubmitting}
                   value={naplItemOptions[item.id].media_type} onChange={event => updateNaplItemOptions(item.id, { media_type: event.target.value })}>
                   {naplOptions.media_types.map(value => <MenuItem key={value} value={value}>{naplMediaLabels[value] ?? value}</MenuItem>)}
@@ -1879,14 +1839,14 @@ export default function ResultsPanel({
                     </MenuItem>
                   ))}
                 </TextField>
-                {is1943OrEarlierPhoto(item) && <Typography variant="caption" sx={{ gridColumn: "1 / -1", color: "text.secondary" }}>
+                {is1943OrEarlierPhoto(item) && <Typography variant="caption" sx={{ color: "text.secondary" }}>
                   {t("napl1943DpiRestriction") || "2032 DPI is not available for photos from June 30, 1943 or earlier."}
                 </Typography>}
                 </>
                 )}
                 {(naplOptions.flight_line_index_map.length > 0 || naplOptions.calibration_report.length > 0 || naplOptions.letter_of_certification.length > 0) && (
-                <Box sx={{ display: "flex", gap: 1, gridColumn: "1 / -1", alignItems: "center" }}>
-                  <ButtonGroup size="small" disabled={naplSubmitting}>
+                <Box sx={{ display: "flex", minWidth: 0, alignItems: "center" }}>
+                  <ButtonGroup fullWidth size="small" disabled={naplSubmitting} sx={{ "& .MuiButton-root": { minWidth: 0, overflowWrap: "anywhere" } }}>
                     {naplOptions.flight_line_index_map.length > 0 && (
                     <Button
                       variant={naplItemOptions[item.id].flight_line_index_map === true ? "contained" : "outlined"}
@@ -1917,6 +1877,7 @@ export default function ResultsPanel({
                   </ButtonGroup>
                 </Box>
                 )}
+                </Box>
               </Box>
             </Box>
           ))}

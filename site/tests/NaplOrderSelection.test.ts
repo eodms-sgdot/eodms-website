@@ -9,6 +9,8 @@ import { createServer } from 'vite';
 let server;
 let normalizeNaplSelection;
 let getNaplCartCounts;
+let getNaplCartItemLabel;
+let getNaplItemLabel;
 let loadNaplCart;
 let saveNaplCart;
 let cacheDir;
@@ -21,7 +23,7 @@ before(async () => {
         optimizeDeps: { noDiscovery: true },
     });
     ({ normalizeNaplSelection } = await server.ssrLoadModule('/src/services/NaplOrderService.ts'));
-    ({ getNaplCartCounts, loadNaplCart, saveNaplCart } = await server.ssrLoadModule('/src/utils/NaplCart.ts'));
+    ({ getNaplCartCounts, getNaplCartItemLabel, getNaplItemLabel, loadNaplCart, saveNaplCart } = await server.ssrLoadModule('/src/utils/NaplCart.ts'));
 });
 
 after(async () => {
@@ -47,6 +49,20 @@ test('cart counts distinguish order lines from copies', () => {
     assert.deepEqual(getNaplCartCounts([]), { entries: 0, copies: 0 });
     assert.deepEqual(getNaplCartCounts([{ quantity: 3 }, { quantity: 4 }]), { entries: 2, copies: 7 });
     assert.deepEqual(getNaplCartCounts([{ quantity: 1 }]), { entries: 1, copies: 1 });
+});
+
+test('cart labels use the results product label and acquisition date', () => {
+    const item = { id: 'item-id', properties: {
+        order_key: 'A31212_002', roll_number: 'A31212', photo_number: '2', start_datetime: '1978-07-19T12:00:00Z',
+    } };
+    assert.equal(getNaplCartItemLabel(item), `${getNaplItemLabel(item)} · 1978-07-19`);
+    item.properties.order_key = null;
+    assert.equal(getNaplCartItemLabel(item), 'A31212_2* · 1978-07-19');
+    item.properties.start_datetime = 'invalid';
+    assert.equal(getNaplCartItemLabel(item), 'A31212_2*');
+    item.properties.roll_number = null;
+    item.properties.photo_number = null;
+    assert.equal(getNaplCartItemLabel(item), 'item-id');
 });
 
 test('cart retains thumbnail URLs and accepts older entries without one', () => {

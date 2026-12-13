@@ -1,4 +1,5 @@
 import type { NaplOrderSelection } from '../services/NaplOrderService';
+import type { STACItem } from '../types';
 
 export interface NaplCartEntry {
   id: string;
@@ -11,6 +12,32 @@ export interface NaplCartEntry {
 }
 
 const STORAGE_KEY = 'napl-order-cart-v1';
+
+export function getNaplItemLabel(item: STACItem): string {
+  const orderKey = item.properties?.order_key;
+  if (orderKey) return String(orderKey);
+
+  const roll = item.properties?.roll_number;
+  const photo = item.properties?.photo_number;
+  if (roll || photo) {
+    const rollStr = roll ? String(roll) : '';
+    const photoStr = photo ? String(photo) : '';
+    return `${rollStr}${rollStr && photoStr ? '_' : ''}${photoStr}*`;
+  }
+  return item.id;
+}
+
+export function getNaplCartItemLabel(item: STACItem): string {
+  let label = getNaplItemLabel(item);
+  const dateStr = item.properties.start_datetime || item.properties.datetime;
+  if (typeof dateStr === 'string') {
+    const date = new Date(dateStr);
+    if (!Number.isNaN(date.getTime())) {
+      label += ` · ${date.toLocaleDateString('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' })}`;
+    }
+  }
+  return label;
+}
 
 export function getNaplCartCounts(entries: ReadonlyArray<Pick<NaplCartEntry, 'quantity'>>) {
   return {

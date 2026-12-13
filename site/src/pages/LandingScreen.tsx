@@ -23,7 +23,7 @@ import TermsOfUseDialog from '../components/TermsOfUseDialog';
 import InteractiveTour, { type TourStep } from '../components/InteractiveTour';
 import { useTour } from '../hooks/useTour';
 import { getTourSteps } from '../config/tourSteps.config';
-import type { STACCollection, STACItem } from '../types';
+import type { FilterValue, STACCollection, STACItem } from '../types';
 import { createDateRange } from '../utils/DateUtils';
 import { isProcessingItem } from '../utils/ProcessingCollection';
 import { customDateRange, DateSearchError } from '../utils/PartialDates';
@@ -59,6 +59,8 @@ import { AoiImportError, buildAoiSpatialFilter, type AoiGeometry } from '../util
 import { readItemLink } from '../utils/ItemLink';
 import { MOBILE_DRAWER_SHADOW, MOBILE_DRAWER_Z_INDEX, TOP_TUCK_SHADOW } from '../utils/panelStyles';
 import AssetFolderDownloadProvider from '../components/AssetFolderDownloadProvider';
+import type { SearchDateStore } from '../utils/SearchDateStore';
+import { createValueStore, type ValueStore } from '../utils/ValueStore';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -85,15 +87,17 @@ const barButtonSx = (active: boolean) => ({
  */
 interface LandingScreenProps {
   experience: ExplorerExperience;
+  searchDates: SearchDateStore;
+  filterStore: ValueStore<Record<string, FilterValue[]>>;
 }
 
-export default function LandingScreen({ experience }: LandingScreenProps) {
+export default function LandingScreen({ experience, searchDates, filterStore }: LandingScreenProps) {
   const { isActive: tourActive, startTour, endTour, startStep: tourStartStep } = useTour();
   const [searchParams, setSearchParams] = useSearchParams();
   
-  const { stacEndpoint, searchLimit, setSearchLimit, searchTemporal, setSearchTemporal, searchStartDate, setSearchStartDate, searchEndDate, setSearchEndDate,
+  const { stacEndpoint, searchLimit, setSearchLimit, searchTemporal, setSearchTemporal,
     username, authToken, getValidAuthToken, isAuthOpen, setIsAuthOpen,
-    displayMode, bbox, setBbox, filters, language, setLanguage, t } = useContext(AppContext)!;
+    displayMode, bbox, setBbox, language, setLanguage, t } = useContext(AppContext)!;
   const tourSteps = getTourSteps(experience.id === 'napl' ? 'napl' : 'eodms', language);
   
   const [contentEl, setContentEl] = useState<HTMLDivElement | null>(null);
@@ -114,13 +118,14 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [numberMatched, setNumberMatched] = useState<number | null>(null);
   const fixedCollectionId = experience.fixedCollectionId;
   const [itemLink] = useState(() => readItemLink(window.location.search, fixedCollectionId));
+  const searchStateDirty = useRef(itemLink?.kind === 'invalid');
   const itemLinkHandled = useRef(false);
   const [naplOpenData, setNaplOpenData] = useState(false);
-  const [selectedCollections, setSelectedCollections] = useState<STACCollection[]>(() =>
+  const [collectionStore] = useState(() => createValueStore<STACCollection[]>(
     fixedCollectionId || itemLink?.kind === 'item'
       ? [{ id: fixedCollectionId || (itemLink?.kind === 'item' ? itemLink.collection : ''), description: '', links: [] }]
       : [],
-  );
+  ));
   const [allCollections, setAllCollections] = useState<STACCollection[]>([]);
   const [zoomBounds, setZoomBounds] = useState<[number, number, number, number] | null>(null);
 
@@ -156,7 +161,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [clearAoiTrigger, setClearAoiTrigger] = useState(0);
   const [supportsSearch, setSupportsSearch] = useState<boolean>(false);
   const [supportsSorting, setSupportsSorting] = useState<boolean>(false);
-  const [sortby, setSortby] = useState<string>('-datetime');
+  const [sortStore] = useState(() => createValueStore('-datetime'));
 
   const isMobile = useIsMobile(MOBILE_BREAKPOINT);
 
@@ -336,7 +341,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const [pageSize, setPageSize] = useState(searchLimit);
   const [discovered, setDiscovered] = useState({ count: 0, hasMore: false });
 
-  const clearSearchResults = () => {
+  const clearSearchResults = useCallback(() => {
     setSearchResults([]);
     setMapResults([]);
     setLoadedResults([]);
@@ -347,34 +352,33 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     setNumberMatched(null);
     setPagingState({ hasNext: false, hasPrevious: false, currentPage: 1, totalDiscoveredPages: 1 });
     setDiscovered({ count: 0, hasMore: false });
-  };
+  }, []);
 
   const searchCriteriaKey = JSON.stringify({
     stacEndpoint,
-    collections: fixedCollectionId ? [fixedCollectionId] : selectedCollections.map(collection => collection.id),
     naplOpenData: experience.id === 'napl' ? naplOpenData : undefined,
     searchLimit,
-    sortby,
     searchTemporal,
-    startDate: searchTemporal === 'custom' ? searchStartDate : undefined,
-    endDate: searchTemporal === 'custom' ? searchEndDate : undefined,
     bbox,
     aoiGeometry,
-    filters,
   });
   const currentSearchCriteria = useRef(searchCriteriaKey);
-  const resetSearch = useEffectEvent(() => {
+  const criteriaRevision = useRef(0);
+  const resetSearch = useCallback(() => {
+    if (!searchStateDirty.current) return;
+    searchStateDirty.current = false;
     searchRequestId.current += 1;
     searchService.cancel();
     searchService.reset();
     setIsSearching(false);
     setSearchError(null);
     clearSearchResults();
-  });
+  }, [clearSearchResults, searchService]);
+  const resetSearchOnCriteriaChange = useEffectEvent(resetSearch);
   useLayoutEffect(() => {
     if (currentSearchCriteria.current === searchCriteriaKey) return;
     currentSearchCriteria.current = searchCriteriaKey;
-    resetSearch();
+    resetSearchOnCriteriaChange();
   }, [searchCriteriaKey]);
 
   const searchSessionUser = username && authToken ? username : null;
@@ -383,9 +387,37 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     const previous = previousSearchSessionUser.current;
     previousSearchSessionUser.current = searchSessionUser;
     if (previous && previous !== searchSessionUser) {
-      resetSearch();
+      resetSearchOnCriteriaChange();
     }
   }, [experience.id, searchSessionUser]);
+
+  const invalidatePanelCriteria = useCallback(() => {
+    criteriaRevision.current += 1;
+    resetSearch();
+  }, [resetSearch]);
+  const setSelectedCollections = useCallback<React.Dispatch<React.SetStateAction<STACCollection[]>>>(update => {
+    const previous = collectionStore.getSnapshot();
+    const next = typeof update === 'function' ? update(previous) : update;
+    if (!collectionStore.set(next)) return;
+    if (!fixedCollectionId && JSON.stringify(previous.map(collection => collection.id)) !== JSON.stringify(next.map(collection => collection.id))) {
+      invalidatePanelCriteria();
+    }
+  }, [collectionStore, fixedCollectionId, invalidatePanelCriteria]);
+  const setFilters = useCallback((next: Record<string, FilterValue[]>) => {
+    if (JSON.stringify(filterStore.getSnapshot()) === JSON.stringify(next)) return;
+    filterStore.set(next);
+    invalidatePanelCriteria();
+  }, [filterStore, invalidatePanelCriteria]);
+  const setSortby = useCallback((value: string) => {
+    if (sortStore.set(value)) invalidatePanelCriteria();
+  }, [sortStore, invalidatePanelCriteria]);
+
+  const updateSearchDate = (endpoint: 'start' | 'end', value: string) => {
+    if (!searchDates.set(endpoint, value)) return;
+    if (searchTemporal === 'custom') {
+      resetSearch();
+    }
+  };
 
   /**
    * Creates the applicable headers needed for the STAC API request. 
@@ -534,6 +566,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
    * Clears the current results as well as the current AOI. 
    */
   const handleOnResultsClear = () => {
+    searchStateDirty.current = !!searchError;
     searchRequestId.current += 1;
     searchService.cancel();
     setIsSearching(false);
@@ -594,7 +627,9 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
    * @param {string} overrideTemporal - Optional temporal option to use instead of searchTemporal (for tour)
    */
   const prepareSearch = async (searchBbox?: [number, number, number, number], searchGeometry?: AoiGeometry, overrideCollections?: STACCollection[], overrideTemporal?: string) => {
-    const collectionsToUse = overrideCollections || selectedCollections;
+    const collectionsToUse = overrideCollections || collectionStore.getSnapshot();
+    const filters = filterStore.getSnapshot();
+    const sortby = sortStore.getSnapshot();
     const collectionIDs = fixedCollectionId
       ? [fixedCollectionId]
       : collectionsToUse.map(collection => collection.id);
@@ -611,7 +646,8 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
 
       const temporalToUse = overrideTemporal || searchTemporal;
       if (temporalToUse === 'custom') {
-        params.datetime = customDateRange(searchStartDate, searchEndDate);
+        const { start, end } = searchDates.getSnapshot();
+        params.datetime = customDateRange(start, end);
       } else if (temporalToUse !== 'anytime') {
         params.datetime = createDateRange(temporalToUse).join('/');
       }
@@ -684,6 +720,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   };
 
   const handleSearch = async (searchBbox?: [number, number, number, number], zoomToResults = true, searchGeometry?: AoiGeometry, overrideCollections?: STACCollection[], overrideTemporal?: string) => {
+    searchStateDirty.current = true;
     const requestId = ++searchRequestId.current;
     searchService.cancel();
     searchService.reset();
@@ -721,6 +758,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   };
 
   const openItemLink = useEffectEvent(async (collection: string, uuid: string) => {
+    searchStateDirty.current = true;
     const requestId = ++searchRequestId.current;
     searchService.cancel();
     searchService.reset();
@@ -793,6 +831,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
         } catch (error) {
           console.error(`Failed to fetch collection "${collectionId}":`, error);
           console.warn(`Tour demo search failed: Collection "${collectionId}" not found. Available: ${allCollections.map(c => c.id).join(', ')}`);
+          searchStateDirty.current = true;
           setSearchError(t('errorFetch'));
           return;
         }
@@ -812,12 +851,15 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
       }, 50);
     } catch (error) {
       console.error('Tour demo search failed:', error);
+      searchStateDirty.current = true;
       setSearchError(t('errorFetch'));
     }
   }, [allCollections, aoiGeometry, authToken, stacEndpoint, t, getValidAuthToken]);
 
   const getCurrentSearchUrl = async () => {
     const criteria = currentSearchCriteria.current;
+    const revision = searchDates.getSnapshot().revision;
+    const panelRevision = criteriaRevision.current;
     let prepared;
     try {
       prepared = await prepareSearch(getCurrentSearchBbox(), aoiGeometry ?? undefined);
@@ -826,7 +868,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
     }
     if (!prepared) throw new Error(t('errorSelectCollection'));
     const url = await searchService.getSearchUrl(prepared.params);
-    if (criteria !== currentSearchCriteria.current) throw new Error(t('searchCriteriaChanged'));
+    if (criteria !== currentSearchCriteria.current || revision !== searchDates.getSnapshot().revision || panelRevision !== criteriaRevision.current) throw new Error(t('searchCriteriaChanged'));
     return url;
   };
 
@@ -1190,11 +1232,13 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             <SearchPanel 
               stacEndpoint={stacEndpoint} fixedCollectionId={fixedCollectionId}
               showNaplCollectionToggle={experience.id === 'napl'} naplOpenData={naplOpenData} onNaplOpenDataChange={setNaplOpenData}
-              selectedCollections={selectedCollections} linkedCollectionId={itemLink?.kind === 'item' ? itemLink.collection : undefined} setSelectedCollections={setSelectedCollections}
+              collectionStore={collectionStore} linkedCollectionId={itemLink?.kind === 'item' ? itemLink.collection : undefined} setSelectedCollections={setSelectedCollections}
+              filterStore={filterStore} setFilters={setFilters}
               onCollectionsLoaded={setAllCollections}
               searchLimit={searchLimit} setSearchLimit={setSearchLimit} searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
-              startDate={searchStartDate} setStartDate={setSearchStartDate} endDate={searchEndDate} setEndDate={setSearchEndDate} 
-              supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortby={sortby} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
+              startDate={searchDates.getSnapshot().start} setStartDate={value => updateSearchDate('start', value)}
+              endDate={searchDates.getSnapshot().end} setEndDate={value => updateSearchDate('end', value)}
+              supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortStore={sortStore} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
               onMapControlHint={highlightMapControl}
               compactMobileDrawer={isMobile}
               onClose={isMobile ? () => showLeftPanel(false) : undefined}

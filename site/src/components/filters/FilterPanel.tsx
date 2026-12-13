@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppContext } from "../../AppContext";
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, CircularProgress, Divider, IconButton, Link, TextField, Tooltip, Typography } from "@mui/material";
 import CloseIcon from '@mui/icons-material/Close';
@@ -9,6 +9,7 @@ import QueryableChoiceFilter from "./QueryableChoiceFilter";
 import { getQueryables } from "../../services/StacService";
 import { isQueryableFilterSet, isTemporalFilterField } from "../../utils/FilterBuilder";
 import { buildNaplThumbnailAvailableFilter, NAPL_THUMBNAIL_FILTER_FIELD, hasNaplOrderKeyQueryable } from "../../utils/QueryableFilterUtils";
+import type { ValueStore } from "../../utils/ValueStore";
 
 function FilterSetIndicator({ active, label, inline, children }: { active: boolean; label: string; inline: boolean; children: ReactNode }) {
     return (
@@ -22,6 +23,50 @@ function FilterSetIndicator({ active, label, inline, children }: { active: boole
     );
 }
 
+interface FilterQueryableFieldProps {
+    collectionName: string;
+    qName: string;
+    queryable: STACQueryable;
+    queryables: Record<string, STACQueryable>;
+    values: FilterValue[] | undefined;
+    inline: boolean;
+    customAndAnytimeOnly?: boolean;
+    updateFilterHandler: (collectionName: string, value: FilterValue) => void;
+}
+
+const FilterQueryableField = memo(function FilterQueryableField({
+    collectionName, qName, queryable, queryables, values, inline, customAndAnytimeOnly, updateFilterHandler,
+}: FilterQueryableFieldProps) {
+    const { t } = useContext(AppContext)!;
+    return (
+        <FilterSetIndicator
+            active={values?.some(filter => isQueryableFilterSet(filter, queryables)) ?? false}
+            label={`${t('filterSet')}: ${queryable.title || qName}`}
+            inline={inline}
+        >
+            <FilterWidget
+                inline={inline}
+                customAndAnytimeOnly={customAndAnytimeOnly}
+                collectionName={collectionName}
+                filterData={values ?? [{ id: `${qName}-0`, fieldKey: qName }]}
+                qName={qName}
+                queryable={queryable}
+                updateFilterHandler={updateFilterHandler}
+            />
+        </FilterSetIndicator>
+    );
+}, (previous, next) =>
+    previous.collectionName === next.collectionName && previous.qName === next.qName &&
+    previous.queryable === next.queryable && previous.queryables === next.queryables &&
+    previous.inline === next.inline && previous.customAndAnytimeOnly === next.customAndAnytimeOnly &&
+    previous.updateFilterHandler === next.updateFilterHandler &&
+    (previous.values === next.values || (
+        previous.values !== undefined && next.values !== undefined &&
+        previous.values.length === next.values.length &&
+        previous.values.every((value, index) => value === next.values?.[index])
+    )),
+);
+
 /**
  * The properties required to populate the filters panel.
  *
@@ -29,6 +74,9 @@ function FilterSetIndicator({ active, label, inline, children }: { active: boole
  * @typedef {FilterPanelProps}
  */
 export interface FilterPanelProps {
+    filters: Record<string, FilterValue[]>;
+    filterStore: ValueStore<Record<string, FilterValue[]>>;
+    setFilters: (filters: Record<string, FilterValue[]>) => void;
     /** Hide relative date presets in date filters. */
     customAndAnytimeOnly?: boolean;
     /** Use compact widths and natural height inside the collections list. */
@@ -68,6 +116,9 @@ export interface FilterPanelProps {
  */
 const FilterPanel: React.FC<FilterPanelProps> = ({
         selectedCollections, 
+        filters,
+        filterStore,
+        setFilters,
         customAndAnytimeOnly,
         inline = false,
         prioritizeNaplQueryables = false,
@@ -78,8 +129,6 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
     
     const {
         stacEndpoint, 
-        filters,
-        setFilters,
         authToken,
         getValidAuthToken,
         t
@@ -108,12 +157,13 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
     }, [filters]);
 
     /**
-     * Stores the new filter info in the AppContext
+     * Stores the new filter info.
      * 
      * @param collectionName 
      * @param updatedFilterValue 
      */
-    const updateFilters = (collectionName: string, updatedFilterValue: FilterValue) => {
+    const updateFilters = useCallback((collectionName: string, updatedFilterValue: FilterValue) => {
+        const filters = filterStore.getSnapshot();
         const collectionFilters = filters[collectionName] ?? [];
         const updatedCollectionFilters = collectionFilters.some((field) => field.id === updatedFilterValue.id)
             ? collectionFilters.map((field) => field.id === updatedFilterValue.id ? updatedFilterValue : field)
@@ -125,7 +175,7 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
         };
 
         setFilters(updatedFilters);
-    };
+    }, [filterStore, setFilters]);
 
     /**
      * Calls the queryables endpoint for each selected collection
@@ -272,22 +322,17 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                                         </Box>
                                                     </Box>
                                                 ) : (
-                                                    <FilterSetIndicator
+                                                    <FilterQueryableField
                                                         key={`${collectionName}-queryable-${qName}`}
-                                                        active={(valuesMap.get(collectionName)?.get(qName) ?? []).some(filter => isQueryableFilterSet(filter, queryables))}
-                                                        label={`${t('filterSet')}: ${queryable.title || qName}`}
+                                                        collectionName={collectionName}
+                                                        qName={qName}
+                                                        queryable={queryable}
+                                                        queryables={queryables}
+                                                        values={valuesMap.get(collectionName)?.get(qName)}
                                                         inline={inline}
-                                                    >
-                                                        <FilterWidget
-                                                            inline={inline}
-                                                            customAndAnytimeOnly={customAndAnytimeOnly}
-                                                            collectionName={collectionName}
-                                                            filterData={valuesMap.get(collectionName)?.get(qName) ?? [{ id: `${qName}-0`, fieldKey: qName }]}
-                                                            qName={qName}
-                                                            queryable={queryable}
-                                                            updateFilterHandler={updateFilters}
-                                                        />
-                                                    </FilterSetIndicator>
+                                                        customAndAnytimeOnly={customAndAnytimeOnly}
+                                                        updateFilterHandler={updateFilters}
+                                                    />
                                                 )
                                             )
                                         );

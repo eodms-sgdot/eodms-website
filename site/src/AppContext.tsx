@@ -2,7 +2,6 @@
 import { createContext } from 'react';
 import type { Language, TranslationKey } from './i18n';
 import type { DisplayMode } from './theme';
-import type { FilterValue } from './types';
 import type { OrderInfo } from './services/IOrderService';
 import type { BaseMap, BaseMapId } from './basemaps';
 
@@ -16,10 +15,6 @@ export interface AppContextType {
   setSearchLimit: (searchLimit: number) => void;
   searchTemporal: string;
   setSearchTemporal: (searchTemporal: string) => void;
-  searchStartDate: string;
-  setSearchStartDate: (searchStartDate: string) => void;
-  searchEndDate: string;
-  setSearchEndDate: (searchEndDate: string) => void;
   username : string | null;
   setUsername: (username: string | null) => void;
   locationSearchProvider : string;
@@ -48,8 +43,6 @@ export interface AppContextType {
   setAuthErrorMessage: (authErrorMessage: string | null) => void;
   language: Language;
   setLanguage: (lang: Language) => void;
-  filters: Record<string, FilterValue[]>;
-  setFilters: (filters: Record<string, FilterValue[]>) => void;
   bbox: string | null;
   setBbox: (bbox: string | null) => void;
   t: (key: TranslationKey) => string;

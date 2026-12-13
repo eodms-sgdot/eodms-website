@@ -1,23 +1,31 @@
-import { useContext, useState } from 'react';
+import { useContext, useState, useSyncExternalStore } from 'react';
 import { AppContext } from '../AppContext';
-import type { STACCollection, STACQueryable } from '../types';
+import type { TranslationKey } from '../i18n';
+import type { FilterValue, STACCollection, STACQueryable } from '../types';
+import type { ValueStore } from '../utils/ValueStore';
 import { isCountedFilter } from '../utils/FilterBuilder';
 import { NAPL_THUMBNAIL_FILTER_FIELD, getNaplFilterLabel } from '../utils/QueryableFilterUtils';
 import FilterPanel from './filters/FilterPanel';
 import SearchSection from './SearchSection';
 
-export default function SearchFilterSection({ selectedCollections, loading, filterCount, clearFilters,
+export default function SearchFilterSection({ selectedCollections, loading, filterStore, setFilters, fixedCollectionId, clearFilters,
   customAndAnytimeOnly = false, prioritizeNaplQueryables = false, defaultOpen = false }: {
   selectedCollections: STACCollection[];
   loading: boolean;
-  filterCount: number;
+  filterStore: ValueStore<Record<string, FilterValue[]>>;
+  setFilters: (filters: Record<string, FilterValue[]>) => void;
+  fixedCollectionId?: string;
   clearFilters: () => void;
   customAndAnytimeOnly?: boolean;
   prioritizeNaplQueryables?: boolean;
   defaultOpen?: boolean;
 }) {
-  const { t, filters } = useContext(AppContext)!;
+  const { t } = useContext(AppContext)!;
+  const filters = useSyncExternalStore(filterStore.subscribe, filterStore.getSnapshot, filterStore.getSnapshot);
   const [queryables, setQueryables] = useState(new Map<string, Record<string, STACQueryable>>());
+  const filterCount = Object.entries(filters)
+    .filter(([name]) => !fixedCollectionId || name === fixedCollectionId)
+    .reduce((count, [, values]) => count + values.filter(isCountedFilter).length, 0);
   const canFilter = !loading && selectedCollections.length === 1;
   const collectionId = selectedCollections.length === 1 ? selectedCollections[0].id : null;
   
@@ -26,7 +34,7 @@ export default function SearchFilterSection({ selectedCollections, loading, filt
     const label = filter.fieldKey === NAPL_THUMBNAIL_FILTER_FIELD
       ? t('thumbnailAvailable')
       : queryable
-      ? getNaplFilterLabel(collectionId, filter.fieldKey, queryable, (key: string) => t(key as any))
+      ? getNaplFilterLabel(collectionId, filter.fieldKey, queryable, (key: string) => t(key as TranslationKey))
       : filter.fieldKey;
     const value = filter.value;
     const displayValue = typeof value === 'boolean' ? t(value ? 'trueValue' : 'falseValue')
@@ -52,6 +60,9 @@ export default function SearchFilterSection({ selectedCollections, loading, filt
       {canFilter && (
         <FilterPanel
           inline
+          filters={filters}
+          filterStore={filterStore}
+          setFilters={setFilters}
           prioritizeNaplQueryables={prioritizeNaplQueryables}
           customAndAnytimeOnly={customAndAnytimeOnly}
           selectedCollections={selectedCollections}
