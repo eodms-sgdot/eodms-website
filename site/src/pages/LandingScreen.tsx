@@ -836,7 +836,6 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
   const isProcessingOpen = openBlind === 'processing';
   const isResourcesOpen = openBlind === 'resources';
   const processingCandidates = useMemo(() => searchResults.filter(item => selectedFootprints.has(item.id) && isProcessingItem(item)), [searchResults, selectedFootprints]);
-  const processingCartCount = useMemo(() => searchResults.filter(item => selectedFootprints.has(item.id)).length, [searchResults, selectedFootprints]);
   const toggleBlind = (blind: 'downloads' | 'preferences' | 'processing' | 'resources') => {
     setIsAuthOpen(false);
     setOpenBlind(current => current === blind ? null : blind);
@@ -982,7 +981,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
             lineHeight: 1.2, px: 0.5, py: 0.5, overflowWrap: 'anywhere',
             '@media (max-width: 480px)': { textWrap: 'balance' },
           }}>
-            {t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
+            {experience.id === 'napl' ? t('naplTitle') : 'EODMS'}
           </Typography>}
 
           <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: isMobile ? 0.25 : 0.5, minWidth: 0 }}>
@@ -1171,7 +1170,7 @@ export default function LandingScreen({ experience }: LandingScreenProps) {
           }} onBatchSubmitted={submittedItemIDs => {
             const submitted = new Set(submittedItemIDs);
             setSelectedFootprints(current => new Set([...current].filter(itemID => !submitted.has(itemID))));
-          }} receipt={processingReceipt?.username === username ? processingReceipt : null} jobs={processingJobs} jobsLoaded={processingJobsLoaded} jobsError={processingJobsError} onRefreshJobs={refreshJobs} onRefreshJob={refreshJob} onRetryJob={retryJob} retryableJobIDs={retryableJobIDs} jobDetailsByID={jobDetailsByID} onClearHistory={clearProcessingHistory} candidates={processingCandidates} totalCartCount={processingCartCount} />}
+          }} receipt={processingReceipt?.username === username ? processingReceipt : null} jobs={processingJobs} jobsLoaded={processingJobsLoaded} jobsError={processingJobsError} onRefreshJobs={refreshJobs} onRefreshJob={refreshJob} onRetryJob={retryJob} retryableJobIDs={retryableJobIDs} jobDetailsByID={jobDetailsByID} onClearHistory={clearProcessingHistory} candidates={processingCandidates} />}
           </Box>
         </Toolbar>
         <SkyBar />

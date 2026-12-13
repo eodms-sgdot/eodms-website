@@ -1,3 +1,5 @@
+import type { STACItem } from '../types';
+
 export type ItemLink =
   | { kind: 'item'; collection: string; uuid: string }
   | { kind: 'invalid' };
@@ -21,3 +23,11 @@ export function readItemLink(search: string, fixedCollectionId?: string): ItemLi
 export function buildItemUrl(endpoint: string, collection: string, uuid: string): string {
   return `${endpoint}/collections/${encodeURIComponent(collection)}/items/${encodeURIComponent(uuid)}`;
 }
+
+export function getThumbnailUrl(item: STACItem, endpoint: string): string | undefined {
+  const rawUrl = item.assets.thumbnail?.href || item.assets.preview?.href || item.assets.overview?.href;
+  if (!rawUrl || !rawUrl.startsWith('/')) return rawUrl;
+  const stacUrl = URL.parse(endpoint);
+  return stacUrl ? stacUrl.protocol + '//' + stacUrl.host + rawUrl : rawUrl;
+}
+

@@ -63,7 +63,7 @@ export default function ResourcesPanel({ open, onClose, onOpenFeedback }: {
               {section.title === 'resourcesData' && (
                 <ListItem disablePadding>
                   <ListItemButton component="a"
-                    href={`${import.meta.env.BASE_URL}napl-pna.html?lang=${language}`}
+                    href={`https://eodms-sgdot.nrcan-rncan.gc.ca/site/napl-pna.html?lang=${language}`}
                     target="_blank" rel="noopener noreferrer"
                     aria-label={`${t('naplTitle')} — ${t('naplWelcomeTitle')} (${t('resourcesNewTab')})`}
                     onClick={onClose} sx={{ px: 1, gap: 1 }}>

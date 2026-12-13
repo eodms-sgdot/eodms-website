@@ -13,8 +13,6 @@ import {
   CircularProgress,
 } from "@mui/material";
 import type { OrderInfo } from "../services/IOrderService"; // Adjust path to match your folder structure
-import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import CheckIcon from "@mui/icons-material/Check";
 import DownloadIcon from "@mui/icons-material/Download";
 import ReplayIcon from "@mui/icons-material/Replay";
 import CloseIcon from "@mui/icons-material/Close";
@@ -27,6 +25,9 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import { Fragment, useContext, useState } from "react";
 import { AppContext } from "../AppContext";
 import Blind from "./Blind";
+import ItemThumbnail from "./ItemThumbnail";
+import DetailsList from "./DetailsList";
+import { visuallyHidden } from "../utils/visuallyHidden";
 
 const LONG_WAIT_THRESHOLD_MS = 15 * 60 * 1000;
 
@@ -48,7 +49,7 @@ export default function DownloadPanel({
 }: DownloadPanelProps) {
 
   const { language, orders, expireOrder, triggerNewOrder, refreshOrderStatus, clearOrderHistory, t } = useContext(AppContext)!;
-  const [copiedOrderKey, setCopiedOrderKey] = useState<string | null>(null);
+  const { stacEndpoint, username } = useContext(AppContext)!;
   const [retrying, setRetrying] = useState<string | null>(null);
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [refreshingOrderIds, setRefreshingOrderIds] = useState<Set<string>>(() => new Set());
@@ -112,134 +113,27 @@ export default function DownloadPanel({
     expireOrder(order.orderId);
   };
 
-  /**
-   * Copies the order key to the user's clipboard.
-   * @param key 
-   */
-  const handleOrderKeyCopy = async (key: string) => {
-    const success = await copyToClipboard(key);
-    if (success) {
-      setCopiedOrderKey(key);
-      setTimeout(() => setCopiedOrderKey(null), 2000); // Reset icon back after 2 seconds
-    }
-  };
-
-  /**
-   * Copies text to the system clipboard. 
-   * Tries the copy using both the new and old way (if necessary).
-   */
-  async function copyToClipboard(text: string): Promise<boolean> {
-    // 1. Try the modern Clipboard API first (Secure context required)
-    if (navigator.clipboard && window.isSecureContext) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch (err) {
-        console.warn("Modern Clipboard API failed, attempting fallback...", err);
-      }
-    }
-
-    // 2. Failsafe fallback for HTTP, older browsers, or sandboxed environments
-    try {
-      const textArea = document.createElement("textarea");
-      textArea.value = text;
-      
-      // Prevent scrolling or shifting layout while appending
-      textArea.style.position = "fixed";
-      textArea.style.left = "-999999px";
-      textArea.style.top = "-999999px";
-      
-      document.body.appendChild(textArea);
-      textArea.focus();
-      textArea.select();
-      
-      const successful = document.execCommand("copy");
-      document.body.removeChild(textArea);
-      
-      if (successful) return true;
-      throw new Error("execCommand returned false");
-    } catch (err) {
-      console.error("Failed to copy text using both methods:", err);
-      return false;
-    }
-  }
-
-  /**
-   * The associated order status react elements for the order object. 
-   * 
-   * @param order - the ordered item object 
-   * @param t - the translatoin hook
-   * @returns associated order status react elements for the order object. 
-   */
-  function OrderStatusAction({
-    order,
-  }: {
-    order: OrderInfo;
-  }) {
+  function OrderStatusLabel({ order }: { order: OrderInfo }) {
     const nextCheckDelay = getNextCheckDelay(order.nextCheckAt);
     const isRestoring = order.serverStatus === "ItemsRestoring";
     const isLongWait = nextCheckDelay !== null && nextCheckDelay >= LONG_WAIT_THRESHOLD_MS;
 
     if ((isRestoring || isLongWait) && order.status !== "Available" && order.status !== "Failed") {
       return (
-        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.5 }}>
-            <Typography
-              component="span"
-              variant="caption"
-              sx={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 0.5,
-                fontWeight: "bold",
-                px: 1,
-                py: 0.5,
-                borderRadius: "4px",
-                bgcolor: isRestoring ? "#d9edff" : "#fff0cc",
-                color: isRestoring ? "#073b5c" : "#573b00",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {isRestoring ? <CloudDownloadIcon sx={{ fontSize: 14 }} /> : <ScheduleIcon sx={{ fontSize: 14 }} />}
-              {isRestoring ? t("statusRestoring") : t("statusWaitingLong")}
-            </Typography>
-            <RefreshOrderButton order={order} />
-            <CancelOrderButton order={order} />
-        </Box>
+        <Typography component="span" variant="caption" sx={{
+          display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 0.5,
+          fontWeight: "bold", px: 1, py: 0.5, borderRadius: "4px",
+          bgcolor: isRestoring ? "#d9edff" : "#fff0cc", color: isRestoring ? "#073b5c" : "#573b00",
+        }}>
+          {isRestoring ? <CloudDownloadIcon sx={{ fontSize: 14, flexShrink: 0 }} /> : <ScheduleIcon sx={{ fontSize: 14, flexShrink: 0 }} />}
+          {isRestoring ? t("statusRestoring") : t("statusWaitingLong")}
+        </Typography>
       );
     }
 
     switch (order.status) {
       case "Available":
-        return order.downloadUrl ? (
-          <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-            <ButtonBase
-              onClick={() => handleDownload(order)}
-              sx={{
-                typography: "caption",
-                fontWeight: "bold",
-                px: 1,
-                py: 0.5,
-                gap: 0.5,
-                borderRadius: "4px",
-                bgcolor: "#e8f5e9",
-                color: "success.main",
-                whiteSpace: "nowrap",
-                "&:hover, &.Mui-focusVisible": { bgcolor: "#c8e6c9" },
-              }}
-            >
-              <DownloadIcon sx={{ fontSize: 14 }} />
-              {t("download")}
-            </ButtonBase>
-          </Box>
-        ) : (
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: 1,
-            }}
-          >
+        return order.downloadUrl ? null : (
             <Typography
               variant="caption"
               sx={{
@@ -248,26 +142,17 @@ export default function DownloadPanel({
                 py: 0.5,
                 borderRadius: "4px",
                 bgcolor: "#e8f5e9",
-                color: "success.main",
-                whiteSpace: "nowrap",
+                color: "#1b5e20",
               }}
             >
               {t("statusAvailable")}
             </Typography>
-          </Box>
         );
 
       case "Failed":
         return (
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "flex-end",
-              gap: 0.5,
-            }}
-          >
             <Tooltip
+              describeChild
               title={
                 order.error ||
                 order.message ||
@@ -284,34 +169,16 @@ export default function DownloadPanel({
                   py: 0.5,
                   borderRadius: "4px",
                   bgcolor: "#ffebee",
-                  color: "error.main",
+                  color: "#b71c1c",
                 }}
               >
                 {t("statusFailed")} ⚠
               </Typography>
             </Tooltip>
-            {order.itemIds.map((itemId, itemIndex) => {
-              const key = `${order.orderId}:${itemIndex}`;
-              return <Tooltip key={key} title={`${t("retryDownload")} - ${itemId}`}>
-                <span>
-                  <IconButton
-                    size="small"
-                    color="error"
-                    aria-label={`${t("retryDownload")} - ${itemId}`}
-                    disabled={retrying === key}
-                    onClick={() => void handleRetry(order, itemId, itemIndex)}
-                  >
-                    {retrying === key ? <CircularProgress size={20} /> : <ReplayIcon fontSize="small" />}
-                  </IconButton>
-                </span>
-              </Tooltip>;
-            })}
-          </Box>
         );
 
       case "Processing":
         return (
-          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.5 }}>
           <Typography
             variant="caption"
             sx={{
@@ -320,20 +187,16 @@ export default function DownloadPanel({
               py: 0.5,
               borderRadius: "4px",
               bgcolor: "#fff3e0",
-              color: "warning.main",
+              color: "#714600",
             }}
           >
             {t("statusProcessing")}
           </Typography>
-          <RefreshOrderButton order={order} />
-          <CancelOrderButton order={order} />
-          </Box>
         );
 
       case "Pending":
       default:
         return (
-          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 0.5 }}>
           <Typography
             variant="caption"
             sx={{
@@ -342,16 +205,31 @@ export default function DownloadPanel({
               py: 0.5,
               borderRadius: "4px",
               bgcolor: "#f5f5f5",
-              color: "text.secondary",
+              color: "#424242",
             }}
           >
             {t("statusPending")}
           </Typography>
-          <RefreshOrderButton order={order} />
-          <CancelOrderButton order={order} />
-          </Box>
         );
     }
+  }
+
+  function OrderStatusControls({ order }: { order: OrderInfo }) {
+    if (order.status === "Pending" || order.status === "Processing") {
+      return <><RefreshOrderButton order={order} /><CancelOrderButton order={order} /></>;
+    }
+    if (order.status === "Failed") {
+      return order.itemIds.map((itemId, itemIndex) => {
+        const key = `${order.orderId}:${itemIndex}`;
+        return <Tooltip key={key} title={`${t("retryDownload")} - ${itemId}`}>
+          <span><IconButton size="small" color="error" aria-label={`${t("retryDownload")} - ${itemId}`}
+            disabled={retrying === key} onClick={() => void handleRetry(order, itemId, itemIndex)}>
+            {retrying === key ? <CircularProgress size={20} /> : <ReplayIcon fontSize="small" />}
+          </IconButton></span>
+        </Tooltip>;
+      });
+    }
+    return null;
   }
 
   function CancelOrderButton({ order }: { order: OrderInfo }) {
@@ -404,7 +282,7 @@ export default function DownloadPanel({
       [t("currentStatus"), order.serverStatus && order.serverStatus !== order.status ? `${order.status} (${order.serverStatus})` : order.status],
       [t("collection"), order.collection],
       [t("itemId"), order.itemIds.join(", ")],
-      [t("orderKey"), order.orderKeys?.join(", ")],
+      [t("downloadOrderKey"), order.orderKeys?.join(", ")],
       [t("fileFormat"), order.format],
       [t("dateRequested"), order.orderDate && formatDate(order.orderDate)],
       [t("lastUpdated"), order.lastUpdate && formatDate(order.lastUpdate)],
@@ -452,7 +330,7 @@ export default function DownloadPanel({
             {t("noDownloads")}
           </Typography>
         ) : (
-          <Table size="small">
+          <Table size="small" sx={{ tableLayout: "fixed" }}>
             <TableBody>
               {localOrders.map((order: OrderInfo, idx: number) => {
                 const rowKey = order.orderId || order.requestId || String(idx);
@@ -463,127 +341,44 @@ export default function DownloadPanel({
                   <TableCell
                     sx={{
                       p: 1,
-                      width: "75%",
-                      maxWidth: 0,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
                     }}
                   >
+                    <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, minWidth: 0 }}>
+                    <ItemThumbnail key={JSON.stringify([username, stacEndpoint, order.collection, order.itemIds[0]])}
+                      collection={order.collection} itemId={order.itemIds[0]} open={open} />
+                    <Box sx={{ flex: 1, minWidth: 0, alignSelf: "stretch", display: "flex", flexDirection: "column" }}>
+                    <Box sx={{ display: "flex", flexDirection: { xs: "column-reverse", sm: "row" }, gap: 1, flex: 1, minWidth: 0 }}>
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
                     <Typography
                       variant="body2"
                       color="text.secondary"
                       component="div"
-                      sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
+                      sx={{ overflowWrap: "anywhere" }}
                     >
-                      <strong>{t("collection")}:</strong> {order.collection}
+                      <Box component="span" sx={visuallyHidden}>{t("collection")}: </Box>
+                      {order.collection}
                     </Typography>
-                    <Typography
-                      variant="body2"
-                      color="text.secondary"
-                      component="div"
-                      sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
-                    >
-                      <strong>{t("itemId")}:</strong> {order.itemIds.join(", ")}
-                    </Typography>
-                    {order.orderDate && (
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        component="div"
-                        sx={{ overflow: "hidden", textOverflow: "ellipsis" }}
-                      >
-                        <strong>{t("dateRequested")}:</strong> {formatDate(order.orderDate)}
-                      </Typography>
-                    )}
                     {order.orderKeys && order.orderKeys.length > 0 && (
-                      <Box
-                        sx={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 0.5,
-                          width: "100%",
-                          mt: 0
-                        }}
-                      >
                         <Typography
                           variant="body2"
                           color="text.secondary"
                           component="div"
                           sx={{
-                            whiteSpace: "nowrap",
-                            flexShrink: 0,
-                            lineHeight: "inherit",
-                          }}
-                        >
-                          <strong>{t("orderKey")}:</strong>
-                        </Typography>
-
-                        <Typography
-                          variant="body2"
-                          color="text.secondary"
-                          component="div"
-                          sx={{
-                            fontFamily: "monospace",
                             fontSize: "0.85rem",
                             overflow: "hidden",
                             textOverflow: "ellipsis",
                             whiteSpace: "nowrap",
-                            flexGrow: 1,
-                            minWidth: 0, 
                             lineHeight: "inherit"
                           }}
                           title={order.orderKeys[0]} // Shows the full key on native hover
                         >
+                          <Box component="span" sx={visuallyHidden}>{t("downloadOrderKey")}: </Box>
                           {order.orderKeys[0]}
                         </Typography>
-
-                        <Tooltip 
-                          title={
-                            copiedOrderKey === order.orderKeys[0] 
-                              ? (t("copied")!) 
-                              : (t("copyToClipboard"))
-                          }
-                        >
-                          <IconButton
-                            size="small"
-                            color={copiedOrderKey === order.orderKeys[0] ? "success" : "default"}
-                            sx={{ p: 0.2, flexShrink: 0 }}
-                            onClick={() => handleOrderKeyCopy(order.orderKeys![0])}
-                          >
-                            {copiedOrderKey === order.orderKeys[0] ? (
-                              <CheckIcon sx={{ fontSize: "0.9rem" }} />
-                            ) : (
-                              <ContentCopyIcon sx={{ fontSize: "0.9rem" }} />
-                            )}
-                          </IconButton>
-                        </Tooltip>
-                      </Box>
                     )}
-                    <Link
-                      component="button"
-                      variant="caption"
-                      aria-expanded={isExpanded}
-                      onClick={() => setExpandedOrder(isExpanded ? null : rowKey)}
-                      sx={{ display: "inline-flex", alignItems: "center", mt: 0.25 }}
-                    >
-                      {isExpanded ? t("hideDetails") : t("showDetails")}
-                      <ExpandMoreIcon sx={{ fontSize: 16, transition: "transform 150ms", transform: isExpanded ? "rotate(180deg)" : "none" }} />
-                    </Link>
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    sx={{ p: 1, verticalAlign: "middle", width: "auto" }}
-                  >
-                    <Box
-                      sx={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "flex-end",
-                        width: "100%",
-                      }}
-                    >
-                      <OrderStatusAction order={order} />
+                    </Box>
+                    <Box sx={{ display: "flex", alignItems: "center", flexShrink: 0, alignSelf: { xs: "flex-end", sm: "center" } }}>
+                      <OrderStatusControls order={order} />
                       {(order.status === 'Available' || order.status === 'Failed') && (
                         <Tooltip title={t('removeFromHistory')}>
                           <IconButton size="small" color="error" aria-label={`${t('removeFromHistory')} - ${order.orderId}`}
@@ -593,19 +388,53 @@ export default function DownloadPanel({
                         </Tooltip>
                       )}
                     </Box>
+                    </Box>
+                    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mt: 0.5 }}>
+                    <Box aria-live="polite" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                      {order.status === "Available" && order.downloadUrl && (
+                        <ButtonBase
+                          onClick={() => handleDownload(order)}
+                          aria-label={`${t("download")} - ${order.orderKeys?.[0] || order.orderId}`}
+                          sx={{
+                            typography: "caption",
+                            fontWeight: "bold",
+                            px: 1,
+                            py: 0.5,
+                            gap: 0.5,
+                            borderRadius: "4px",
+                            bgcolor: "#e8f5e9",
+                            color: "#1b5e20",
+                            whiteSpace: "nowrap",
+                            "&:hover, &.Mui-focusVisible": { bgcolor: "#c8e6c9" },
+                          }}
+                        >
+                          <DownloadIcon sx={{ fontSize: 14 }} />
+                          {t("download")}
+                        </ButtonBase>
+                      )}
+                      <OrderStatusLabel order={order} />
+                    </Box>
+                    <Link
+                      component="button"
+                      variant="caption"
+                      aria-expanded={isExpanded}
+                      aria-controls={isExpanded ? `download-details-${idx}` : undefined}
+                      aria-label={`${t(isExpanded ? "hideDetails" : "showDetails")} - ${order.orderKeys?.[0] || order.orderId}`}
+                      onClick={() => setExpandedOrder(isExpanded ? null : rowKey)}
+                      sx={{ display: "inline-flex", alignItems: "center", flexShrink: 0, minHeight: 28 }}
+                    >
+                      {isExpanded ? t("hideDetails") : t("showDetails")}
+                      <ExpandMoreIcon sx={{ fontSize: 16, transition: "transform 150ms", transform: isExpanded ? "rotate(180deg)" : "none" }} />
+                    </Link>
+                    </Box>
+                    </Box>
+                    </Box>
                   </TableCell>
                 </TableRow>
                 <TableRow>
-                  <TableCell colSpan={2} sx={{ py: 0, px: 1, ...(!isExpanded && { borderBottom: 0 }) }}>
+                  <TableCell sx={{ py: 0, px: 1, ...(!isExpanded && { borderBottom: 0 }) }}>
                     <Collapse in={isExpanded} unmountOnExit>
-                      <Box component="dl" sx={{ display: "grid", gridTemplateColumns: "max-content 1fr", columnGap: 2, rowGap: 0.5, m: 0, pb: 1.5, typography: "caption" }}>
-                        {getOrderDetails(order).map(([label, value]) => (
-                          <Fragment key={label}>
-                            <Box component="dt" sx={{ fontWeight: "bold", color: "text.secondary" }}>{label}</Box>
-                            <Box component="dd" sx={{ m: 0, wordBreak: "break-all" }}>{value}</Box>
-                          </Fragment>
-                        ))}
-                      </Box>
+                      <DetailsList id={`download-details-${idx}`} rows={getOrderDetails(order)} />
                     </Collapse>
                   </TableCell>
                 </TableRow>

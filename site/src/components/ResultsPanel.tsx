@@ -75,6 +75,7 @@ import NaplContactInfo from "./NaplContactInfo";
 import { getNaplCartCounts, loadNaplCart, saveNaplCart, type NaplCartEntry } from "../utils/NaplCart";
 import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 import { getNaplMetadataLabel } from "../utils/QueryableFilterUtils";
+import { getThumbnailUrl } from "../utils/ItemLink";
 
 const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
 
@@ -129,6 +130,19 @@ const getNaplCartItemLabel = (
   }
   return label;
 };
+
+function NaplCartThumbnail({ url, unavailable }: { url?: string; unavailable: string }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  return url && failedUrl !== url ? (
+    <Box component="img" src={url} alt="" loading="lazy"
+      onError={() => setFailedUrl(url)}
+      sx={{ display: "block", maxWidth: "100%", width: "auto", height: 120, objectFit: "contain", mb: 2.5 }} />
+  ) : (
+    <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 2.5 }}>
+      {unavailable}
+    </Typography>
+  );
+}
 
 const readyPulse = keyframes`
   0% { box-shadow: 0 0 0 0 rgba(46, 125, 50, 0.6); }
@@ -518,6 +532,7 @@ export default function ResultsPanel({
     label: getNaplCartItemLabel(item, {
       roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
     }),
+    thumbnailUrl: buildThumbUrl(item),
     options: naplOptions
       ? normalizeNaplSelection({ media_type: naplOptions.media_types[0] ?? "" }, naplOptions)
       : { media_type: "" },
@@ -618,6 +633,7 @@ export default function ResultsPanel({
             roll: t("naplRollLabel"), photo: t("naplPhotoLabel"), unavailable: t("naplRollPhotoUnavailable"),
           }),
           startDateTime: newItemDate,
+          thumbnailUrl: buildThumbUrl(item),
           options: normalizeNaplSelection(templateOptions, options),
         };
       });
@@ -889,20 +905,14 @@ export default function ResultsPanel({
     saveColumns(visibleKeys.includes(key) ? visibleKeys.filter(k => k !== key) : [...visibleKeys, key]);
 
   const buildThumbUrl = (item: STACItem) => {
-    const rawUrl = item.assets.thumbnail?.href || item.assets.preview?.href || item.assets.overview?.href;
+    return getThumbnailUrl(item, stacEndpoint);
+  };
 
-    if (!rawUrl || !rawUrl.startsWith('/')) {
-      return rawUrl;
-    }
-
-    const _stacUrl = URL.parse(stacEndpoint);
-
-    if(_stacUrl) {
-      return _stacUrl.protocol + '//' + _stacUrl.host + rawUrl
-    }
-
-    return rawUrl;
-  }
+  const getNaplCartThumbnailUrl = (entry: NaplCartEntry) => {
+    if (entry.thumbnailUrl) return entry.thumbnailUrl;
+    const result = results.find(item => item.id === entry.itemId);
+    return result ? buildThumbUrl(result) : undefined;
+  };
 
   const toggleThumbnailAndZoom = (item: STACItem, thumbUrl: string | undefined) => {
     onZoom(item);
@@ -1822,7 +1832,7 @@ export default function ResultsPanel({
           {naplOptionsLoading ? <CircularProgress size={24} /> : naplOptions && naplCartItems.map(item => naplItemOptions[item.id] && (
             <Box key={item.id} component="section" aria-labelledby={`napl-entry-${item.id}`}
               sx={{ minWidth: 0, "& + section": { borderTop: 1, borderColor: "divider", pt: 3 } }}>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2.5 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1 }}>
                 <Typography id={`napl-entry-${item.id}`} variant="subtitle2" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   {item.label}
                 </Typography>
@@ -1839,6 +1849,10 @@ export default function ResultsPanel({
                   </IconButton></span>
                 </Tooltip>
               </Box>
+              <NaplCartThumbnail
+                url={getNaplCartThumbnailUrl(item)}
+                unavailable={t("thumbnailUnavailable")}
+              />
               <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2.5 }}>
                 <TextField select size="small" fullWidth label={t("naplMediaType")} disabled={naplSubmitting}
                   value={naplItemOptions[item.id].media_type} onChange={event => updateNaplItemOptions(item.id, { media_type: event.target.value })}>

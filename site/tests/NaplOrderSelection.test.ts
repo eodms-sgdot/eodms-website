@@ -9,6 +9,8 @@ import { createServer } from 'vite';
 let server;
 let normalizeNaplSelection;
 let getNaplCartCounts;
+let loadNaplCart;
+let saveNaplCart;
 let cacheDir;
 
 before(async () => {
@@ -19,7 +21,7 @@ before(async () => {
         optimizeDeps: { noDiscovery: true },
     });
     ({ normalizeNaplSelection } = await server.ssrLoadModule('/src/services/NaplOrderService.ts'));
-    ({ getNaplCartCounts } = await server.ssrLoadModule('/src/utils/NaplCart.ts'));
+    ({ getNaplCartCounts, loadNaplCart, saveNaplCart } = await server.ssrLoadModule('/src/utils/NaplCart.ts'));
 });
 
 after(async () => {
@@ -45,6 +47,35 @@ test('cart counts distinguish order lines from copies', () => {
     assert.deepEqual(getNaplCartCounts([]), { entries: 0, copies: 0 });
     assert.deepEqual(getNaplCartCounts([{ quantity: 3 }, { quantity: 4 }]), { entries: 2, copies: 7 });
     assert.deepEqual(getNaplCartCounts([{ quantity: 1 }]), { entries: 1, copies: 1 });
+});
+
+test('cart retains thumbnail URLs and accepts older entries without one', () => {
+    const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    let value = null;
+    Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: {
+            getItem: () => value,
+            setItem: (_key, next) => { value = next; },
+            removeItem: () => { value = null; },
+        },
+    });
+    try {
+        const entries = [
+            { id: '1', itemId: 'photo-1', label: 'Photo 1', quantity: 1, options: { media_type: 'Uncorrected' }, thumbnailUrl: 'https://example.test/1.jpg' },
+            { id: '2', itemId: 'photo-2', label: 'Photo 2', quantity: 1, options: { media_type: 'Uncorrected' } },
+            { id: '3', itemId: 'photo-3', label: 'Photo 3', quantity: 1, options: { media_type: 'Uncorrected' }, thumbnailUrl: 42 },
+        ];
+        saveNaplCart(entries);
+        const loaded = loadNaplCart();
+        assert.equal(loaded.length, 3);
+        assert.equal(loaded[0].thumbnailUrl, entries[0].thumbnailUrl);
+        assert.equal(loaded[1].thumbnailUrl, undefined);
+        assert.equal(loaded[2].thumbnailUrl, undefined);
+    } finally {
+        if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+        else delete globalThis.localStorage;
+    }
 });
 
 test('defaults to TIFF where supported and retains explicit compatible options', () => {

@@ -7,6 +7,7 @@ export interface NaplCartEntry {
   quantity: number;
   options: NaplOrderSelection;
   startDateTime?: string;
+  thumbnailUrl?: string;
 }
 
 const STORAGE_KEY = 'napl-order-cart-v1';
@@ -38,7 +39,11 @@ export function loadNaplCart(): NaplCartEntry[] {
         || (entry.startDateTime !== undefined && typeof entry.startDateTime !== 'string')) return false;
       ids.add(entry.id);
       return true;
-    }).slice(0, 100).map(entry => ({ ...entry, quantity: entry.quantity ?? 1 }));
+    }).slice(0, 100).map(entry => ({
+      ...entry,
+      quantity: entry.quantity ?? 1,
+      thumbnailUrl: typeof entry.thumbnailUrl === 'string' ? entry.thumbnailUrl : undefined,
+    }));
   } catch {
     return [];
   }

@@ -6,10 +6,10 @@ import { AppContext } from '../AppContext';
 export interface SearchSectionProps {
   title: string;
   badge?: number;
-  summary: string;
+  summary?: string;
   detailSummary?: string;
-  hasValue: boolean;
-  onReset: () => void;
+  hasValue?: boolean;
+  onReset?: () => void;
   disabled?: boolean;
   defaultOpen?: boolean;
   children: ReactNode;
@@ -20,7 +20,7 @@ export default function SearchSection({
   badge,
   summary,
   detailSummary,
-  hasValue,
+  hasValue = false,
   onReset,
   disabled = false,
   defaultOpen = false,
@@ -41,7 +41,7 @@ export default function SearchSection({
               <Chip component="span" size="small" color="primary" label={badge}
                 sx={{ height: 20, '& .MuiChip-label': { px: 0.75 }, flexShrink: 0 }} />
             )}
-            {!expanded && (
+            {!expanded && summary && (
               <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {summary}
               </Typography>
@@ -59,7 +59,7 @@ export default function SearchSection({
       <AccordionDetails sx={{ pt: 0, px: 1, pb: 1 }}>
         {children}
       </AccordionDetails>
-      {hasValue && expanded && (
+      {hasValue && expanded && onReset && (
         <Box sx={{ px: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
           <Button
             size="small"

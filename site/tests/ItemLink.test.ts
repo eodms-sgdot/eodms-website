@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildItemUrl, readItemLink } from '../src/utils/ItemLink.ts';
+import { buildItemUrl, getThumbnailUrl, readItemLink } from '../src/utils/ItemLink.ts';
 import { refreshCollectionSelection } from '../src/utils/CollectionSelection.ts';
 
 test('reads item links alongside other page parameters in both experiences', () => {
@@ -28,6 +28,16 @@ test('rejects incomplete, ambiguous, and incompatible links', () => {
   ]) {
     assert.deepEqual(readItemLink(query, fixed), { kind: 'invalid' });
   }
+});
+
+test('resolves thumbnail assets using the STAC host and existing fallbacks', () => {
+  const item = { assets: { thumbnail: { href: '/images/thumb.jpg' }, preview: { href: 'https://other.test/preview.jpg' } } };
+  assert.equal(getThumbnailUrl(item, 'https://stac.test/api'), 'https://stac.test/images/thumb.jpg');
+  assert.equal(getThumbnailUrl(item, '/api'), '/images/thumb.jpg');
+  delete item.assets.thumbnail;
+  assert.equal(getThumbnailUrl(item, 'https://stac.test/api'), 'https://other.test/preview.jpg');
+  assert.equal(getThumbnailUrl({ assets: { overview: { href: '/overview.jpg' } } }, 'https://stac.test/api'), 'https://stac.test/overview.jpg');
+  assert.equal(getThumbnailUrl({ assets: {} }, 'https://stac.test/api'), undefined);
 });
 
 test('catalog refresh retains a linked selection but does not restore a user-cleared selection', () => {
