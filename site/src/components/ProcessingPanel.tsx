@@ -318,12 +318,12 @@ export default function ProcessingPanel({ open, onClose, onSubmitted, receipt, j
         </Box>
         </SearchSection>
         <SearchSection title={t('processingInputsHeading')} defaultOpen>
-          {(candidates.length > 0 || description) && <Alert severity="info" sx={{
+          {candidates.length === 0 && <Alert severity="info" sx={{
             px: 1, py: 0.5, fontSize: '0.7rem', lineHeight: 1.35,
             '& .MuiAlert-message': { minWidth: 0, py: 0 },
             '& .MuiAlert-icon': { fontSize: 18, mr: 0.75, py: 0 },
           }}>
-            {t('processingLimitedCollections')}
+            {t('processingSelectCandidate')}
           </Alert>}
           {inputCandidates.length > 0 && <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0, display: 'grid', gap: 1 }}>
             {inputCandidates.map(item => {
