@@ -874,7 +874,7 @@ export default function ResultsPanel({
   };
 
   const toggleThumbnailAndZoom = (item: STACItem, thumbUrl: string | undefined) => {
-    onZoom(item);
+    if (!activeThumbnails[item.id]) onZoom(item);
     onToggleThumbnail(item.id, thumbUrl);
   };
 

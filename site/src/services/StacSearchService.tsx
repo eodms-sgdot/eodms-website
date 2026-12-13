@@ -167,13 +167,38 @@ export class StacSearchService {
       throw new Error("No next page available");
     }
 
+    const previousPage = this.currentPage;
+    const nextUrl = this.nextUrl;
     this.currentPage += 1;
 
-    if (this.urlHistory.length < this.currentPage) {
-      this.urlHistory.push(this.nextUrl);
+    const addedHistoryEntry = this.urlHistory.length < this.currentPage;
+    if (addedHistoryEntry) {
+      this.urlHistory.push(nextUrl);
     }
 
-    return this.fetch(this.nextUrl, headers);
+    try {
+      const result = await this.fetch(nextUrl, headers);
+      if (result.items.length === 0 && !result.hasNext) {
+        this.currentPage = previousPage;
+        if (addedHistoryEntry) this.urlHistory.pop();
+        this.nextUrl = null;
+        return {
+          ...result,
+          nextUrl: null,
+          currentPage: previousPage,
+          totalDiscoveredPages: this.urlHistory.length,
+          hasNext: false,
+          hasPrevious: previousPage > 1,
+        };
+      }
+
+      return result;
+    } catch (error) {
+      this.currentPage = previousPage;
+      if (addedHistoryEntry) this.urlHistory.pop();
+      this.nextUrl = nextUrl;
+      throw error;
+    }
   }
 
   /**

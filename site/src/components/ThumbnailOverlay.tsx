@@ -9,7 +9,7 @@ import { AppContext } from '../AppContext';
 import { rotatedThumbnailCorners } from '../utils/ThumbnailRotation';
 import MapActionChip, { type MapActionTargetChange } from './MapActionChip';
 
-export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft, bottomLeft, topRight, rotations, options, onMapActionTargetChange }: {
+export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft, bottomLeft, topRight, rotations, options, focused, onMapActionTargetChange }: {
   id: string;
   itemLabel: string;
   position: [number, number];
@@ -19,6 +19,7 @@ export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft
   topRight: LatLng;
   rotations: Map<string, number>;
   options: ImageOverlayOptions;
+  focused: boolean;
   onMapActionTargetChange?: MapActionTargetChange;
 }) {
   const map = useMap();
@@ -36,7 +37,7 @@ export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft
   return <>
     <RotatedImageOverlay imgSrc={url} topleft={rotatedTopLeft} bottomleft={rotatedBottomLeft}
       topright={rotatedTopRight} options={options} />
-    <MapActionChip key={`${itemLabel}-${theme.palette.mode}-${theme.palette.primary.main}`} id={id} label={itemLabel} position={position} onTargetChange={onMapActionTargetChange}>
+    {focused && <MapActionChip key={`${itemLabel}-${theme.palette.mode}-${theme.palette.primary.main}`} id={id} label={itemLabel} position={position} onTargetChange={onMapActionTargetChange}>
       <IconButton
         size="small"
         title={label}
@@ -58,6 +59,6 @@ export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft
       >
         <RotateRightIcon sx={{ fontSize: 18 }} />
       </IconButton>
-    </MapActionChip>
+    </MapActionChip>}
   </>;
 }

@@ -158,7 +158,6 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     setMapActionTarget(previous => element ? { id, element } : previous?.id === id && previous.element === previousElement ? null : previous);
   }, []);
 
-  const [clearAoiTrigger, setClearAoiTrigger] = useState(0);
   const [supportsSearch, setSupportsSearch] = useState<boolean>(false);
   const [supportsSorting, setSupportsSorting] = useState<boolean>(false);
   const [sortStore] = useState(() => createValueStore('-datetime'));
@@ -473,6 +472,11 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       if (requestId !== searchRequestId.current) return;
       const result = await searchService.nextPage(headers);
       if (requestId !== searchRequestId.current) return;
+      if (result.items.length === 0 && !result.hasNext) {
+        setPagingState(previous => ({ ...previous, hasNext: false }));
+        setDiscovered(previous => ({ ...previous, hasMore: false }));
+        return;
+      }
       handleSearchResult(result);
     } catch {
       if (requestId === searchRequestId.current) setSearchError(t('errorFetch'));
@@ -518,6 +522,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
    * * @param {STACItem} item - The STAC item to toggle.
    */
   const handleToggleFootprint = (item: STACItem) => {
+    if (selectedFootprints.has(item.id)) {
+      setFocusedItem(previous => previous === item.id ? null : previous);
+    }
     setSelectedFootprints(prev => {
       const next = new Set(prev);
       if (next.has(item.id)) {
@@ -538,6 +545,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   };
 
   const handleSetPageSelection = (items: STACItem[], selected: boolean) => {
+    if (!selected) {
+      setFocusedItem(previous => items.some(item => item.id === previous) ? null : previous);
+    }
     setSelectedFootprints(previous => {
       const next = new Set(previous);
       items.forEach(item => selected ? next.add(item.id) : next.delete(item.id));
@@ -563,7 +573,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   };
 
   /**
-   * Clears the current results as well as the current AOI. 
+   * Clears the current results while preserving the current AOI.
    */
   const handleOnResultsClear = () => {
     searchStateDirty.current = !!searchError;
@@ -571,8 +581,6 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     searchService.cancel();
     setIsSearching(false);
     clearSearchResults();
-    setClearAoiTrigger(prev => prev + 1); // increment to trigger AOI clear effect. 
-    replaceBboxAoi(null);
     searchService.reset();
   }; 
 
@@ -589,6 +597,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
    */
   const handleToggleThumbnail = (id: string, url: string | undefined) => {
     if (!url) return;
+    if (activeThumbnails[id]) {
+      setFocusedItem(previous => previous === id ? null : previous);
+    }
     setActiveThumbnails(prev => {
       const next = { ...prev };
       if (next[id]) {
@@ -603,6 +614,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   };
 
   const handleRemovePageThumbnails = (items: STACItem[]) => {
+    setFocusedItem(previous => items.some(item => item.id === previous && activeThumbnails[item.id]) ? null : previous);
     setActiveThumbnails(previous => {
       const next = { ...previous };
       items.forEach(item => { delete next[item.id]; });
@@ -1275,7 +1287,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               : 'none',
             } 
           }}>
-            <StacMap clearAoiTrigger={clearAoiTrigger} aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={handleLocationSelected} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
+            <StacMap aoiBbox={bbox} aoiGeometry={aoiGeometry} onAoiImported={handleAoiImported} onLocationSelected={handleLocationSelected} zoomBounds={zoomBounds} onZoomToResults={handleZoomToResults}
               searchResults={mapResults} selectedFootprints={selectedFootprints} onFeatureClick={handleMapFeatureClick} focusedItem={focusedItem}
               hoveredItem={hoveredItem} onHoverItem={setHoveredItem} focusCanada showLocationSearchBar
               compactControls={isMobile && (leftOpen || rightOpen)}
@@ -1366,7 +1378,10 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               onProcessCart={() => { setOpenBlind('processing'); setIsAuthOpen(false); }}
               isSearching={isSearching} selectedFootprints={selectedFootprints}
               onToggleFootprint={handleToggleFootprint} onSetPageSelection={handleSetPageSelection}
-              onClearCart={() => setSelectedFootprints(new Set())} focusedItem={focusedItem}
+              onClearCart={() => {
+                setFocusedItem(previous => previous && selectedFootprints.has(previous) ? null : previous);
+                setSelectedFootprints(new Set());
+              }} focusedItem={focusedItem}
               hoveredItem={hoveredItem} onHoverItem={setHoveredItem}
               mapActionTarget={mapActionTarget}
               activeThumbnails={activeThumbnails} onToggleThumbnail={handleToggleThumbnail} onRemovePageThumbnails={handleRemovePageThumbnails} onClear={handleOnResultsClear}

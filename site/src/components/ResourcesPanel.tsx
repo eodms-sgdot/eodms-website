@@ -20,7 +20,7 @@ const sections: { title: TranslationKey; links: { label: TranslationKey; href: s
     { label: 'resourcesNotebooks', href: 'https://github.com/eodms-sgdot/radarsat-notebooks' },
   ] },
   { title: 'resourcesHelp', links: [
-    { label: 'resourcesVideoGuide', href: 'https://github.com/eodms-sgdot/eodms-website/wiki' },
+    { label: 'resourcesVideoGuide', href: 'https://github.com/eodms-sgdot/eodms-website/wiki/Help-Videos-%E2%80%90-Vid%C3%A9os-d%E2%80%99aide' },
     { label: 'resourcesWiki', href: 'https://github.com/eodms-sgdot/eodms-website/wiki' },
     { label: 'resourcesCommercial', href: 'https://github.com/eodms-sgdot/eodms-website/wiki/NMSO4EO' },
     { label: 'resourcesRcm', href: 'https://www.asc-csa.gc.ca/eng/satellites/radarsat/access-to-data/how-to-become-a-user.asp' },

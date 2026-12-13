@@ -19,6 +19,7 @@ let SearchFilterSection;
 let CollectionTimelinePicker;
 let SearchPanel;
 let EodmsWelcome;
+let SearchInstructions;
 let AppContext;
 let translations;
 
@@ -35,6 +36,7 @@ before(async () => {
   ({ default: CollectionTimelinePicker } = await server.ssrLoadModule('/src/components/datepicker/CollectionTimelinePicker.tsx'));
   ({ default: SearchPanel } = await server.ssrLoadModule('/src/components/SearchPanel.tsx'));
   ({ default: EodmsWelcome } = await server.ssrLoadModule('/src/components/EodmsWelcome.tsx'));
+  ({ default: SearchInstructions } = await server.ssrLoadModule('/src/components/SearchInstructions.tsx'));
   ({ AppContext } = await server.ssrLoadModule('/src/AppContext.tsx'));
   ({ translations } = await server.ssrLoadModule('/src/i18n.ts'));
 });
@@ -61,6 +63,22 @@ const render = (component, props, language = 'en', filters = {}) => {
 test('welcome branding uses the updated tagline in both languages', () => {
   assert.match(render(EodmsWelcome, {}), /<h1[^>]*>EODMS \| Canada’s EO Always On<\/h1>/);
   assert.match(render(EodmsWelcome, {}, 'fr'), /<h1[^>]*>SGDOT \| L’observation de la Terre au Canada, toujours en action<\/h1>/);
+});
+
+test('NAPL instructions link to help videos in both languages without replacing map controls', () => {
+  for (const [language, label, support] of [
+    ['en', 'help videos', 'for support.'],
+    ['fr', 'vidéos d’aide', 'pour obtenir de l’aide.'],
+  ]) {
+    const markup = render(SearchInstructions, { experience: 'napl', onMapControlHint: () => {} }, language);
+    assert.match(markup, /href="https:\/\/github\.com\/eodms-sgdot\/eodms-website\/wiki\/NAPL-Videos-%E2%80%90-Vid%C3%A9os-PNA"/);
+    assert.ok(markup.includes(`>${label}</a>`));
+    assert.ok(markup.includes(support));
+    assert.ok(markup.includes(translations[language].naplSearchLocationLink));
+    assert.ok(markup.includes(translations[language].naplSearchDrawLink));
+    assert.ok(!markup.includes('{videos}'));
+  }
+  assert.equal(render(SearchInstructions, { experience: 'eodms', onMapControlHint: () => {} }), '');
 });
 
 test('collapsed dates summarize relative, open and invalid criteria in both languages', () => {

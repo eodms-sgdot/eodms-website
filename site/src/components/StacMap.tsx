@@ -38,19 +38,30 @@ interface LocationPoint {
   bbox: [number, number, number, number];
 }
 
+const AOI_LOCATION_PANE = 'stac-aoi-location';
+
 const locationIcon = L.icon({
   iconUrl: markerIconUrl, iconRetinaUrl: markerIconRetinaUrl, shadowUrl: markerShadowUrl,
   iconSize: [25, 41], iconAnchor: [12, 41], tooltipAnchor: [16, -28],
   shadowSize: [41, 41],
 });
 
-function createLocationMarker(point: LocationPoint) {
+function createLocationMarker(point: LocationPoint, showTooltip = true) {
   const caption = formatLocationCaption(point.address, point.longitude, point.latitude);
   const text = document.createElement('span');
   text.textContent = caption;
   text.style.whiteSpace = 'pre-line';
-  return L.marker([point.latitude, point.longitude], { icon: locationIcon, title: caption, alt: caption })
-    .bindTooltip(text, { permanent: true, direction: 'top' });
+  const marker = L.marker([point.latitude, point.longitude], {
+    icon: locationIcon, title: caption, alt: caption, pane: AOI_LOCATION_PANE, shadowPane: AOI_LOCATION_PANE,
+  }).bindTooltip(text, { permanent: true, direction: 'top', pane: AOI_LOCATION_PANE, className: 'stac-location-tooltip' });
+  marker.on('add', () => {
+    if (!showTooltip) marker.closeTooltip();
+  });
+  marker.on('click', event => {
+    L.DomEvent.stopPropagation(event);
+    marker.openTooltip();
+  });
+  return marker;
 }
 
 declare global { interface Window { L: typeof L; } }
@@ -115,8 +126,6 @@ interface StacMapProps {
   mapCornerControls?: ReactNode;
   /** Controls centered above the map attribution. */
   mapCenterControls?: ReactNode;
-  /** Used to clear the current AOI */
-  clearAoiTrigger?: number;
   /** Callback for updating the active AOI */
   setBbox: (bbox: string | null) => void;
   /** Active AOI in the current app session */
@@ -184,22 +193,6 @@ function parseBbox(bbox?: string | null): [number, number, number, number] | nul
   return west >= -180 && west < east && east <= 180 && south >= -90 && south < north && north <= 90
     ? [west, south, east, north]
     : null;
-}
-
-/**
- * Function to clear the current AOI. 
- * 
- * @param trigger 
- * @param drawnItemsRef
- * @returns null
- */
-function ClearAoiController({ trigger, drawnItemsRef }: { trigger?: number, drawnItemsRef: React.RefObject<L.FeatureGroup> }) {
-  const previousTrigger = useRef(trigger);
-  useEffect(() => {
-    if (trigger !== previousTrigger.current && trigger) drawnItemsRef.current?.clearLayers();
-    previousTrigger.current = trigger;
-  }, [trigger, drawnItemsRef]);
-  return null;
 }
 
 function ResultPaneInteractionController() {
@@ -442,8 +435,11 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
     }
     layerGeometryRef.current = null;
     if (locationPoint && locationPoint.bbox.join(',') === aoiBbox) {
+      const previousMarker = drawnItems.getLayers().find((layer): layer is L.Marker =>
+        layer instanceof L.Marker && layer.options.icon === locationIcon);
+      const showTooltip = previousMarker?.isTooltipOpen() ?? true;
       drawnItems.clearLayers();
-      drawnItems.addLayer(createLocationMarker(locationPoint));
+      drawnItems.addLayer(createLocationMarker(locationPoint, showTooltip));
       return;
     }
     const coordinates = parseBbox(aoiBbox);
@@ -456,6 +452,14 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
   useEffect(() => {
     const drawnItems = drawnItemsRef.current;
     map.addLayer(drawnItems);
+    const hideLocationTooltips = (event: MouseEvent) => {
+      if (event.target instanceof Element
+        && event.target.closest(`.leaflet-${AOI_LOCATION_PANE}-pane img.leaflet-marker-icon`)) return;
+      drawnItems.eachLayer(layer => {
+        if (layer instanceof L.Marker && layer.options.icon === locationIcon) layer.closeTooltip();
+      });
+    };
+    document.addEventListener('click', hideLocationTooltips, true);
 
     const drawControl = new L.Control.Draw({
       position: 'bottomleft',
@@ -554,6 +558,7 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
     map.on(L.Draw.Event.EDITED, onDrawEditedOrDeleted);
     
     return () => { 
+      document.removeEventListener('click', hideLocationTooltips, true);
       drawnItems.off('layeradd layerremove', updateDeleteButtonState);
       map.off(L.Draw.Event.TOOLBAROPENED, hideDeleteBadge);
       map.off(L.Draw.Event.TOOLBARCLOSED, showDeleteBadge);
@@ -653,7 +658,6 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
       const target = e.originalEvent.target;
       if (target instanceof Element && target.closest('.stac-result-layer-control, .leaflet-control, .leaflet-marker-icon')) return;
       updatePoint(null);
-      onCancel();
     };
     const onKeyDown = (e: L.LeafletKeyboardEvent) => {
       if (e.originalEvent.key === 'Escape' && pointRef.current) {
@@ -685,7 +689,6 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
       icon={icon}
       title={label}
       alt={label}
-      zIndexOffset={2000}
       eventHandlers={{ click: () => updatePoint(null) }}
     />
   );
@@ -775,6 +778,13 @@ const FootprintStyles = () => {
   return (
   <GlobalStyles styles={{
     '.leaflet-container, .leaflet-container .leaflet-draw-actions a, .leaflet-container .leaflet-draw-tooltip': { fontFamily: theme.typography.fontFamily },
+    '.leaflet-container .stac-location-tooltip': {
+      width: 260,
+      maxWidth: 'calc(100vw - 40px)',
+      boxSizing: 'border-box',
+      whiteSpace: 'pre-line',
+      overflowWrap: 'anywhere',
+    },
     '.stac-location-search-map .leaflet-geosearch-bar': {
       margin: '10px 0 0 10px',
       width: 'min(400px, calc(100% - var(--stac-layer-control-width, 140px) - 30px))',
@@ -1105,9 +1115,6 @@ export default function StacMap(props: StacMapProps) {
     if (!props.aoiBbox || props.aoiGeometry) reverseRequestRef.current?.abort();
   }, [props.aoiBbox, props.aoiGeometry]);
   useEffect(() => {
-    reverseRequestRef.current?.abort();
-  }, [props.clearAoiTrigger]);
-  useEffect(() => {
     for (const id of thumbnailRotations.keys()) {
       if (!props.activeThumbnails?.[id]) thumbnailRotations.delete(id);
     }
@@ -1116,7 +1123,7 @@ export default function StacMap(props: StacMapProps) {
   return <ProjectedStacMap key={baseMapLayer?.type === "wmts" ? "arctic" : "mercator"} {...props} previousViewRequestRef={previousViewRequestRef} thumbnailRotations={thumbnailRotations} locationPoint={locationPoint} setLocationPoint={setLocationPoint} geocodingError={geocodingError} setGeocodingError={setGeocodingError} reverseRequestRef={reverseRequestRef} />;
 }
 
-function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, compactControls = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, mapCenterControls, clearAoiTrigger, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations, locationPoint, setLocationPoint, geocodingError, setGeocodingError, reverseRequestRef }: StacMapProps & {
+function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, searchResults = [], selectedFootprints = EMPTY_SET, onFeatureClick, focusedItem = null, hoveredItem = null, onHoverItem, focusCanada = false, showLocationSearchBar = false, compactControls = false, activeThumbnails = {}, allowThumbnailRotation = false, onMapActionTargetChange, mapCornerControls, mapCenterControls, aoiBbox, aoiGeometry, onAoiImported, setBbox, previousViewRequestRef, thumbnailRotations, locationPoint, setLocationPoint, geocodingError, setGeocodingError, reverseRequestRef }: StacMapProps & {
   previousViewRequestRef: React.RefObject<MapViewRequest | null>;
   thumbnailRotations: Map<string, number>;
   locationPoint: LocationPoint | null;
@@ -1234,13 +1241,14 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
         <></> // No layer found
       )
       }
-      <SearchControl onPointSelected={replaceLocationAoi} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
-      <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox} locationPoint={locationPoint}/>
+      <Pane name={AOI_LOCATION_PANE} pane="overlayPane" style={{ zIndex: 200 }}>
+        <SearchControl onPointSelected={replaceLocationAoi} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
+        <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox} locationPoint={locationPoint}/>
+        <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
+      </Pane>
       {geocodingError && locationPoint?.bbox.join(',') === aoiBbox && <Alert severity="error" onClose={() => setGeocodingError(false)} sx={{ position: 'absolute', bottom: 32, left: 48, right: 48, zIndex: 1000 }}>{t('reverseGeocodingError')}</Alert>}
-      <ClearAoiController trigger={clearAoiTrigger} drawnItemsRef={drawnItemsRef} />
       <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} focusCanada={focusCanada} previousRequestRef={previousViewRequestRef} />
       <FootprintDensityController items={searchResults} onDensityChange={handleDensityChange} />
-      <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
       {mapCornerControls && <MapCornerControls>{mapCornerControls}</MapCornerControls>}
       {mapCenterControls && <MapCornerControls centered>{mapCenterControls}</MapCornerControls>}
 
@@ -1388,7 +1396,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
             const itemLabel = orderKey === null || orderKey === undefined ? id : String(orderKey);
             return <ThumbnailOverlay key={id} id={id} itemLabel={itemLabel} position={position} url={url} topLeft={topLeft} bottomLeft={bottomLeft}
               topRight={topRight} rotations={thumbnailRotations} options={thumbnailOverlayOptions}
-              onMapActionTargetChange={id === focusedItem ? onMapActionTargetChange : undefined} />;
+              focused={id === focusedItem} onMapActionTargetChange={onMapActionTargetChange} />;
           }
           return (
             <RotatedImageOverlay
