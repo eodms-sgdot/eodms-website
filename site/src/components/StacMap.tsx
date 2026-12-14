@@ -64,6 +64,24 @@ function createLocationMarker(point: LocationPoint, showTooltip = true) {
   return marker;
 }
 
+function updateLocationMarker(marker: L.Marker, point: LocationPoint) {
+  const caption = formatLocationCaption(point.address, point.longitude, point.latitude);
+  const text = document.createElement('span');
+  text.textContent = caption;
+  text.style.whiteSpace = 'pre-line';
+  marker.setTooltipContent(text);
+  const element = marker.getElement();
+  if (element) {
+    element.title = caption;
+    element.setAttribute('alt', caption);
+  }
+}
+
+interface DrawnLocationActions {
+  add: (marker: L.Marker) => boolean;
+  remove: (marker: L.Marker) => void;
+}
+
 declare global { interface Window { L: typeof L; } }
 window.L = L;
 
@@ -395,10 +413,11 @@ function wrapToCanonicalWorld(feature: GeoJSON.Feature): GeoJSON.Feature {
  * @param {Function} props.onAoiDrawn - Callback to pass the generated BBOX up to the parent.
  * @param {Function} props.setBbox - Callback to clear the active AOI when it's removed.
  */
-function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, aoiBbox, aoiGeometry, onAoiImported, setBbox, locationPoint }: {
+function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, drawnLocationActionsRef, aoiBbox, aoiGeometry, onAoiImported, setBbox, locationPoint }: {
   onOpenCoordinateEntry: () => void;
   coordinateEntryLabel: string;
   drawnItemsRef: React.RefObject<L.FeatureGroup>;
+  drawnLocationActionsRef: React.RefObject<DrawnLocationActions | null>;
   aoiBbox?: string | null;
   aoiGeometry?: AoiGeometry | null;
   onAoiImported: StacMapProps['onAoiImported'];
@@ -531,16 +550,21 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
     };
     const showAoiError = (error: unknown) => setAoiError(t(error instanceof AoiImportError ? error.translationKey : 'aoiInvalidPolygon'));
 
-    const onDrawCreated = (e: L.LeafletEvent) => {
-      const event = e as DrawCreatedEvent;
-      drawnItems.addLayer(event.layer);
+    const addDrawnLayer = (layer: L.Layer) => {
+      drawnItems.addLayer(layer);
       try {
         syncAoiFromLayers();
         setAoiError(null);
+        return true;
       } catch (error) {
-        drawnItems.removeLayer(event.layer);
+        drawnItems.removeLayer(layer);
         showAoiError(error);
+        return false;
       }
+    };
+
+    const onDrawCreated = (e: L.LeafletEvent) => {
+      addDrawnLayer((e as DrawCreatedEvent).layer);
     };
 
     const onDrawEditedOrDeleted = () => {
@@ -553,11 +577,21 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
       }
     };
 
+    drawnLocationActionsRef.current = {
+      add: addDrawnLayer,
+      remove: marker => {
+        if (!drawnItems.hasLayer(marker)) return;
+        drawnItems.removeLayer(marker);
+        onDrawEditedOrDeleted();
+      },
+    };
+
     map.on(L.Draw.Event.CREATED, onDrawCreated);
     map.on(L.Draw.Event.DELETED, onDrawEditedOrDeleted);
     map.on(L.Draw.Event.EDITED, onDrawEditedOrDeleted);
     
     return () => { 
+      drawnLocationActionsRef.current = null;
       document.removeEventListener('click', hideLocationTooltips, true);
       drawnItems.off('layeradd layerremove', updateDeleteButtonState);
       map.off(L.Draw.Event.TOOLBAROPENED, hideDeleteBadge);
@@ -568,7 +602,7 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
       map.off(L.Draw.Event.DELETED, onDrawEditedOrDeleted);
       map.off(L.Draw.Event.EDITED, onDrawEditedOrDeleted);
     };
-  }, [map, onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, onAoiImported, setBbox, renderAoiGeometry, t]);
+  }, [map, onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRef, drawnLocationActionsRef, onAoiImported, setBbox, renderAoiGeometry, t]);
   
   return <>
     {importContainer && <GeoJsonAoiImportControl container={importContainer} onImport={onAoiImported} />}
@@ -600,7 +634,7 @@ function createPointSearchBbox(longitude: number, latitude: number): [number, nu
  */
 function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, color }: {
   onCancel: () => void;
-  onCandidateSelected: (longitude: number, latitude: number) => void;
+  onCandidateSelected: (longitude: number, latitude: number) => boolean;
   drawnItemsRef: React.RefObject<L.FeatureGroup>;
   label: string;
   color: string;
@@ -644,14 +678,17 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
     const onToolStop = () => { toolActive = false; toolStoppedAt = Date.now(); };
     // The click that ends a rectangle drag arrives just after draw:drawstop.
     const onContextMenu = (e: L.LeafletMouseEvent) => {
-      if (drawnItems.getLayers().some(layer => !(layer instanceof L.Marker && layer.options.icon === locationIcon))) return;
       const target = e.originalEvent.target;
-      if (target instanceof Element && target.closest('.stac-result-layer-control, .leaflet-control, .leaflet-interactive, .leaflet-marker-icon')) return;
+      if (target instanceof Element) {
+        if (target.closest('.stac-result-layer-control, .leaflet-control, .leaflet-marker-icon')) return;
+        const isAoiPath = drawnItems.getLayers().some(layer =>
+          layer instanceof L.Path && layer.getElement()?.contains(target));
+        if (!isAoiPath && target.closest('.leaflet-interactive')) return;
+      }
       if (toolActive || Date.now() - toolStoppedAt <= 300) return;
       L.DomEvent.preventDefault(e.originalEvent);
       const candidate = e.latlng.wrap();
-      onCandidateSelected(candidate.lng, candidate.lat);
-      updatePoint(candidate);
+      if (onCandidateSelected(candidate.lng, candidate.lat)) updatePoint(candidate);
     };
     const onMapClick = (e: L.LeafletMouseEvent) => {
       if (!pointRef.current) return;
@@ -1112,9 +1149,6 @@ export default function StacMap(props: StacMapProps) {
   const reverseRequestRef = useRef<AbortController | null>(null);
   useEffect(() => () => reverseRequestRef.current?.abort(), []);
   useEffect(() => {
-    if (!props.aoiBbox || props.aoiGeometry) reverseRequestRef.current?.abort();
-  }, [props.aoiBbox, props.aoiGeometry]);
-  useEffect(() => {
     for (const id of thumbnailRotations.keys()) {
       if (!props.activeThumbnails?.[id]) thumbnailRotations.delete(id);
     }
@@ -1136,6 +1170,12 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
   const brandColor = theme.palette.primary.main;
   const highlightColor = getHighlightColor(theme.palette.mode);
   const drawnItemsRef = useRef<L.FeatureGroup>(new L.FeatureGroup());
+  const drawnLocationActionsRef = useRef<DrawnLocationActions | null>(null);
+  const pendingLocationRef = useRef<{ marker: L.Marker; combined: boolean } | null>(null);
+  const [failedCombinedPoint, setFailedCombinedPoint] = useState<GeoJSON.Point | null>(null);
+  useEffect(() => {
+    if (!aoiBbox || (aoiGeometry && !pendingLocationRef.current?.combined)) reverseRequestRef.current?.abort();
+  }, [aoiBbox, aoiGeometry, reverseRequestRef]);
   const resultLayerControlRef = useRef<HTMLDivElement>(null);
   const { language, locationSearchProvider, baseMapLayer, thumbnailOpacity, t } = useContext(AppContext)!;
   const thumbnailOverlayOptions = useMemo(() => ({ zIndex: 1000, opacity: thumbnailOpacity / 100 }), [thumbnailOpacity]);
@@ -1169,7 +1209,8 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
     }
 
     setCoordinateDialogOpen(false);
-    setCoordinateZoomBounds(handleCandidateSelected(longitude, latitude));
+    const bounds = handleCandidateSelected(longitude, latitude);
+    if (bounds) setCoordinateZoomBounds(bounds);
   };
 
   const replaceLocationAoi = useCallback((point: LocationPoint) => {
@@ -1177,29 +1218,59 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
     setGeocodingError(false);
     setLocationPoint(point);
     drawnItemsRef.current.clearLayers();
-    drawnItemsRef.current.addLayer(createLocationMarker(point));
+    const marker = createLocationMarker(point);
+    drawnItemsRef.current.addLayer(marker);
     onLocationSelected(point.bbox);
+    return marker;
   }, [onLocationSelected, setLocationPoint, setGeocodingError, reverseRequestRef]);
 
-  const handleCandidateSelected = useCallback((longitude: number, latitude: number) => {
+  const handleCandidateSelected = useCallback((longitude: number, latitude: number, appendToShapes = false) => {
     const bbox = createPointSearchBbox(longitude, latitude);
     const point = { longitude, latitude, bbox, address: t('addressLookupPending') };
-    replaceLocationAoi(point);
+    const combined = appendToShapes && drawnItemsRef.current.getLayers().some(layer =>
+      !(layer instanceof L.Marker && layer.options.icon === locationIcon));
+    let marker: L.Marker;
+    if (combined) {
+      marker = createLocationMarker(point);
+      if (!drawnLocationActionsRef.current?.add(marker)) return null;
+      reverseRequestRef.current?.abort();
+      setGeocodingError(false);
+    } else {
+      marker = replaceLocationAoi(point);
+    }
+    pendingLocationRef.current = { marker, combined };
     const request = new AbortController();
     reverseRequestRef.current = request;
     void reverseGeocode(longitude, latitude, language, request.signal).then(address => {
-      if (!request.signal.aborted) setLocationPoint(current => current === point ? { ...point, address } : current);
+      if (request.signal.aborted || (combined && !drawnItemsRef.current.hasLayer(marker))) return;
+      if (combined) updateLocationMarker(marker, { ...point, address });
+      else setLocationPoint(current => current === point ? { ...point, address } : current);
     }).catch((error: unknown) => {
-      if (request.signal.aborted) return;
+      if (request.signal.aborted || (combined && !drawnItemsRef.current.hasLayer(marker))) return;
       console.error('Reverse geocoding failed', error);
       setGeocodingError(true);
-      setLocationPoint(current => current === point ? { ...point, address: t('addressLookupUnavailable') } : current);
+      const failedPoint = { ...point, address: t('addressLookupUnavailable') };
+      if (combined) {
+        setFailedCombinedPoint(marker.toGeoJSON().geometry);
+        updateLocationMarker(marker, failedPoint);
+      }
+      else setLocationPoint(current => current === point ? failedPoint : current);
     });
     return bbox;
   }, [replaceLocationAoi, reverseRequestRef, language, setLocationPoint, setGeocodingError, t]);
 
+  const handleMapCandidateSelected = useCallback((longitude: number, latitude: number) =>
+    handleCandidateSelected(longitude, latitude, true) !== null, [handleCandidateSelected]);
+
   const handleCancelSearchHere = useCallback(() => {
     reverseRequestRef.current?.abort();
+    const pending = pendingLocationRef.current;
+    pendingLocationRef.current = null;
+    if (pending?.combined) {
+      drawnLocationActionsRef.current?.remove(pending.marker);
+      setGeocodingError(false);
+      return;
+    }
     setLocationPoint(null);
     setGeocodingError(false);
     drawnItemsRef.current?.clearLayers();
@@ -1243,10 +1314,14 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       }
       <Pane name={AOI_LOCATION_PANE} pane="overlayPane" style={{ zIndex: 200 }}>
         <SearchControl onPointSelected={replaceLocationAoi} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
-        <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox} locationPoint={locationPoint}/>
-        <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
+        <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} drawnLocationActionsRef={drawnLocationActionsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox} locationPoint={locationPoint}/>
+        <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleMapCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
       </Pane>
-      {geocodingError && locationPoint?.bbox.join(',') === aoiBbox && <Alert severity="error" onClose={() => setGeocodingError(false)} sx={{ position: 'absolute', bottom: 32, left: 48, right: 48, zIndex: 1000 }}>{t('reverseGeocodingError')}</Alert>}
+      {geocodingError && (locationPoint?.bbox.join(',') === aoiBbox
+        || (failedCombinedPoint && aoiGeometry && getAoiParts(aoiGeometry).some(part =>
+          part.type === 'Point' && part.coordinates[0] === failedCombinedPoint.coordinates[0]
+            && part.coordinates[1] === failedCombinedPoint.coordinates[1])))
+        && <Alert severity="error" onClose={() => setGeocodingError(false)} sx={{ position: 'absolute', bottom: 32, left: 48, right: 48, zIndex: 1000 }}>{t('reverseGeocodingError')}</Alert>}
       <MapZoomController basemap={baseMapLayer} bounds={zoomBounds} coordinateBounds={coordinateZoomBounds} focusCanada={focusCanada} previousRequestRef={previousViewRequestRef} />
       <FootprintDensityController items={searchResults} onDensityChange={handleDensityChange} />
       {mapCornerControls && <MapCornerControls>{mapCornerControls}</MapCornerControls>}
