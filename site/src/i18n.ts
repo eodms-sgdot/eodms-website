@@ -145,7 +145,7 @@ export const translations = {
     search: "Search",
     naplCollectionMode: "NAPL product type",
     naplOpenCollectionMode: "Free/Open 800 DPI",
-    naplOpenCollectionTooltip: "~ 30,000 photos Ontario's Ring of Fire, British Columbia, and Tuktoyaktuk regions",
+    naplOpenCollectionTooltip: "~ 30,000 photos over Ontario's Ring of Fire, British Columbia, and Tuktoyaktuk regions",
     naplPaidCollectionMode: "Paid/High-Resolution Digital or Prints",
     naplOpenCollectionShort: "Free",
     naplPaidCollectionShort: "Paid",

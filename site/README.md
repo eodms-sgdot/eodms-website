@@ -2,6 +2,23 @@
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
+## Design foundations
+
+The shared theme in `src/theme.ts` uses the GC Design System's Noto Sans body
+font, Lato heading font, and light text colours. The shared body-text scale is
+1rem, link text uses the same size, and common buttons use a 40px target. Dense or custom controls can have
+explicit exceptions. These sizes are application choices, not WCAG 2.1 AA
+minimums. Existing MUI spacing uses an 8px base; prefer the GC spacing
+scale (4, 8, 12, 16, 24 and 32px equivalents) for new styles.
+The map drawing toolbar is hidden while a mobile drawer is open, except while
+a drawing, edit or delete operation is active.
+
+The application theme uses GC semantic light colours and GC blue-700 for
+actions, with a separate dark palette using GC colour scales. Both themes use
+distinct focus indicators. Check colour contrast, keyboard focus, text resizing,
+and compact layouts when adding custom controls.
+GC token guidance: https://design-system.canada.ca/en/foundations/design-tokens/using-tokens/
+
 ## Local Development
 
 Development linting uses ESLint 10.17.x and TypeScript ESLint 8.75.x, with
@@ -183,7 +200,8 @@ thumbnail overlay toggle. NAPL offers the same actions alongside its thumbnail
 rotation control. Map thumbnail opacity defaults to 80% and can be changed in
 Preferences for both experiences; the setting is saved in the browser. Reset on the custom-date timeline clears both date
 limits without leaving custom-date mode.
-On desktop, map-edge controls open or close the search and results panels.
+On desktop, map-edge controls open or close the search and results panels; the
+results control appears when results are loaded.
 On mobile, circular map buttons open them; the results button appears when
 results are available and shows the loaded count. Search and results open in
 bottom drawers, keeping the map visible; closing a drawer restores the map's

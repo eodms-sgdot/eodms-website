@@ -2,37 +2,27 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import { Marker, useMap } from 'react-leaflet';
-import { useTheme } from '@mui/material/styles';
+import { getMapActionPosition } from '../utils/MapActionPosition';
 
 export type MapActionTargetChange = (id: string, element: HTMLElement | null, previousElement?: HTMLElement) => void;
 
-const escapeMapLabel = (value: string) => value.replace(/[&<>"']/g, character => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[character]!));
-
-export default function MapActionChip({ id, label, position, onTargetChange, children }: {
+export default function MapActionChip({ id, position, thumbnailCorners, onTargetChange, children }: {
   id: string;
-  label: string;
   position: [number, number];
+  thumbnailCorners?: [L.LatLng, L.LatLng, L.LatLng];
   onTargetChange?: MapActionTargetChange;
   children?: ReactNode;
 }) {
-  const theme = useTheme();
   const map = useMap();
   const [chipElement, setChipElement] = useState<HTMLElement | null>(null);
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const [extraTarget, setExtraTarget] = useState<HTMLElement | null>(null);
-  const color = theme.palette.primary.main;
-  const textColor = theme.palette.getContrastText(color);
-  const icon = useMemo(() => {
-    const safeLabel = escapeMapLabel(label);
-    return L.divIcon({
-      className: 'stac-item-id-chip stac-map-action-chip',
-      html: `<span class="stac-item-label" title="${safeLabel}" style="background:${color};color:${textColor}">${safeLabel}</span><div class="stac-map-actions"><div class="stac-map-primary-actions"></div><div class="stac-map-extra-actions"></div></div>`,
-      iconSize: [0, 32],
-      iconAnchor: [-8, 16],
-    });
-  }, [label, color, textColor]);
+  const icon = useMemo(() => L.divIcon({
+    className: 'stac-map-action-chip',
+    html: '<div class="stac-map-actions"><div class="stac-map-primary-actions"></div><div class="stac-map-extra-actions"></div></div>',
+    iconSize: [0, 40],
+    iconAnchor: [-8, 20],
+  }), []);
   const eventHandlers = useMemo(() => ({
     add: (event: L.LeafletEvent) => {
       const marker = (event.target as L.Marker).getElement();
@@ -54,19 +44,16 @@ export default function MapActionChip({ id, label, position, onTargetChange, chi
 
   useEffect(() => {
     if (!chipElement) return;
-    const labelElement = chipElement.querySelector<HTMLElement>('.stac-item-label');
     const actionsElement = chipElement.querySelector<HTMLElement>('.stac-map-actions');
-    if (!labelElement || !actionsElement) return;
+    if (!actionsElement) return;
     const reposition = () => {
-      const mapWidth = map.getSize().x;
-      labelElement.style.maxWidth = `${Math.max(24, Math.min(340, mapWidth - 16))}px`;
       const point = map.latLngToContainerPoint(position);
-      if (point.x < 0 || point.x > mapWidth) {
-        chipElement.style.setProperty('margin-left', '8px');
-        return;
-      }
-      const left = Math.max(0, Math.min(point.x + 8, mapWidth - chipElement.offsetWidth - 4));
-      chipElement.style.setProperty('margin-left', `${left - point.x}px`);
+      const corners: [L.Point, L.Point, L.Point] | undefined = thumbnailCorners
+        ? [map.latLngToContainerPoint(thumbnailCorners[0]), map.latLngToContainerPoint(thumbnailCorners[1]), map.latLngToContainerPoint(thumbnailCorners[2])]
+        : undefined;
+      const action = getMapActionPosition(map.getSize(), point, { x: chipElement.offsetWidth, y: chipElement.offsetHeight }, corners);
+      chipElement.style.setProperty('margin-left', `${action.x - point.x}px`);
+      chipElement.style.setProperty('margin-top', `${action.y - point.y}px`);
     };
     const observer = new ResizeObserver(reposition);
     observer.observe(chipElement);
@@ -77,7 +64,7 @@ export default function MapActionChip({ id, label, position, onTargetChange, chi
       observer.disconnect();
       map.off('move zoom resize', reposition);
     };
-  }, [chipElement, map, position]);
+  }, [chipElement, map, position, thumbnailCorners]);
 
   return <>
     <Marker position={position} icon={icon} interactive={false} keyboard={false}

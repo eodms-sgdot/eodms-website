@@ -11,6 +11,7 @@ import SearchFilterSection from './SearchFilterSection';
 import { SearchSortControl } from './SearchSortMenu';
 import SearchInstructions from './SearchInstructions';
 import SearchPanelLayout from './SearchPanelLayout';
+import { appDesign } from '../theme';
 
 interface NaplSearchPanelProps {
   collectionId: string;
@@ -50,7 +51,7 @@ export default function NaplSearchPanel({
       onClose={onClose}
       compactMobileDrawer={compactMobileDrawer}
       footer={<>
-        <Button sx={{ flex: 1 }} variant="contained" startIcon={<SearchIcon />} onClick={executeSearch} data-tour="search-button">
+        <Button sx={{ flex: 1, minHeight: appDesign.controlSize, fontSize: appDesign.interfaceText }} variant="contained" startIcon={<SearchIcon />} onClick={executeSearch} data-tour="search-button">
           {t('search')}
         </Button>
         <NaplContactInfo />

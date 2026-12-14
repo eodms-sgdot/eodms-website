@@ -135,7 +135,7 @@ export default function DownloadPanel({
       case "Available":
         return order.downloadUrl ? null : (
             <Typography
-              variant="caption"
+              variant="body2"
               sx={{
                 fontWeight: "bold",
                 px: 1,
@@ -161,7 +161,7 @@ export default function DownloadPanel({
               arrow
             >
               <Typography
-                variant="caption"
+                variant="body2"
                 sx={{
                   cursor: "help",
                   fontWeight: "bold",

@@ -51,6 +51,7 @@ export default function InteractiveTour({
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const tooltipRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (isActive) {
@@ -75,35 +76,20 @@ export default function InteractiveTour({
       return;
     }
 
-    if (!step.target) {
-      // No target element - position card at top center
-      const tooltipWidth = 360;
-      const viewportMargin = 20;
-      const maxLeft = Math.max(viewportMargin, window.innerWidth - tooltipWidth - viewportMargin);
-      const maxTop = Math.max(viewportMargin, window.innerHeight - 220);
-      const top = Math.min(viewportMargin + 60, maxTop);
-      const left = Math.max(viewportMargin, Math.min(window.innerWidth / 2 - tooltipWidth / 2, maxLeft));
-
-      setHighlightRect(null);
-      setTooltipPos({ top, left });
-      return;
-    }
-
     const updateHighlight = () => {
-      const element = document.querySelector(step.target!);
+      const tooltipWidth = tooltipRef.current?.offsetWidth ?? 360;
+      const tooltipHeight = tooltipRef.current?.offsetHeight ?? 200;
+      const viewportMargin = 20;
+      const element = step.target ? document.querySelector(step.target) : null;
       if (element) {
         const rect = element.getBoundingClientRect();
         setHighlightRect(rect);
 
-        // Calculate tooltip position - be conservative with sizing
         const padding = 16;
-        const tooltipWidth = 360;  // Slightly larger but account in clamping
-        const tooltipHeight = 200;
-        const viewportMargin = 20;  // More aggressive margin
 
         let top = 0;
         let left = 0;
-        let placement = step.placement || 'bottom';
+        const placement = step.placement || 'bottom';
 
         // Try primary placement first
         switch (placement) {
@@ -164,10 +150,8 @@ export default function InteractiveTour({
 
         setTooltipPos({ top, left });
       } else {
-        const tooltipWidth = 360;
-        const viewportMargin = 20;
         const maxLeft = Math.max(viewportMargin, window.innerWidth - tooltipWidth - viewportMargin);
-        const maxTop = Math.max(viewportMargin, window.innerHeight - 220);
+        const maxTop = Math.max(viewportMargin, window.innerHeight - tooltipHeight - viewportMargin);
         setHighlightRect(null);
         setTooltipPos({
           top: Math.min(viewportMargin + 60, maxTop),
@@ -177,10 +161,13 @@ export default function InteractiveTour({
     };
 
     updateHighlight();
+    const observer = tooltipRef.current ? new ResizeObserver(updateHighlight) : null;
+    if (tooltipRef.current) observer?.observe(tooltipRef.current);
     window.addEventListener('resize', updateHighlight);
     window.addEventListener('scroll', updateHighlight);
 
     return () => {
+      observer?.disconnect();
       window.removeEventListener('resize', updateHighlight);
       window.removeEventListener('scroll', updateHighlight);
     };
@@ -455,6 +442,7 @@ export default function InteractiveTour({
       >
         {/* Tooltip / Instruction Box */}
         <Paper
+          ref={tooltipRef}
           sx={{
             position: 'fixed',
             top: tooltipPos.top,
@@ -510,7 +498,7 @@ export default function InteractiveTour({
             }
           }}
         >
-          <Stack spacing={2}>
+          <Stack spacing={2} sx={{ maxHeight: 'calc(100dvh - 80px)', overflowY: 'auto' }}>
             {/* Step counter and close */}
             <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <Typography variant="caption" color="textSecondary">

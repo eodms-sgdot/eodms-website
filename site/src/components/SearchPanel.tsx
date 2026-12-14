@@ -25,6 +25,7 @@ import { getCollectionTags, isCogCollection } from '../utils/CollectionTags';
 import { isCollectionSelected, refreshCollectionSelection, toggleCollectionSelection } from '../utils/CollectionSelection';
 import { getEodmsCollectionDisplayName } from '../utils/CollectionDisplayName';
 import { groupEodmsCollections } from '../utils/CollectionGroups';
+import { appDesign } from '../theme';
 
 /**
  * Properties for the SearchPanel component.
@@ -257,8 +258,9 @@ export default function SearchPanel({
       <Box key={c.id} sx={{ width: '100%' }}>
         <Box sx={{
           display: 'flex',
-          alignItems: 'flex-start',
+          alignItems: 'center',
           width: '100%',
+          minHeight: appDesign.controlSize + 4,
           px: 0.25,
           py: 0.25,
           borderLeft: '3px solid',
@@ -341,7 +343,7 @@ export default function SearchPanel({
       footer={<>
         <Button variant="contained" startIcon={<SearchIcon />} onClick={executeSearch}
           disabled={!showNaplCollectionToggle && !fixedCollectionId && selectedCollections.length === 0}
-          sx={{ flexGrow: 1 }} data-tour="search-button">
+          sx={{ flexGrow: 1, minHeight: appDesign.controlSize, fontSize: appDesign.interfaceText }} data-tour="search-button">
           {t('search')}
         </Button>
         {fixedCollectionId && <NaplContactInfo />}
@@ -382,7 +384,7 @@ export default function SearchPanel({
                       aria-expanded={isOpen}
                       aria-controls={itemsId}
                       onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
-                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', bgcolor: theme => alpha(theme.palette.text.primary, 0.045), '&:hover': { bgcolor: theme => alpha(theme.palette.text.primary, 0.09) } }}
+                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', minHeight: appDesign.controlSize + 4, px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', bgcolor: theme => alpha(theme.palette.text.primary, 0.045), '&:hover': { bgcolor: theme => alpha(theme.palette.text.primary, 0.09) } }}
                     >
                       <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
                       <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>

@@ -61,6 +61,8 @@ import { MOBILE_DRAWER_SHADOW, MOBILE_DRAWER_Z_INDEX, TOP_TUCK_SHADOW } from '..
 import AssetFolderDownloadProvider from '../components/AssetFolderDownloadProvider';
 import type { SearchDateStore } from '../utils/SearchDateStore';
 import { createValueStore, type ValueStore } from '../utils/ValueStore';
+import { appDesign } from '../theme';
+import type { Theme } from '@mui/material/styles';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -71,6 +73,17 @@ const PANEL_RESIZE_BREAKPOINT = DRAWER_WIDTH + MIN_RESULTS_WIDTH + MIN_MAP_WIDTH
 const MOBILE_BREAKPOINT = 1024;
 const MOBILE_QUERY = `(max-width: ${MOBILE_BREAKPOINT}px), (pointer: coarse) and (hover: none)`;
 
+const headerLinkSx = {
+  minWidth: 0,
+  minHeight: appDesign.controlSize,
+  px: 1,
+  fontSize: appDesign.interfaceText,
+  fontWeight: 400,
+  lineHeight: 1.5,
+  textDecoration: 'underline',
+  whiteSpace: 'nowrap',
+} as const;
+
 const barButtonSx = (active: boolean) => ({
   width: 34,
   height: 34,
@@ -79,6 +92,21 @@ const barButtonSx = (active: boolean) => ({
   bgcolor: active ? 'action.selected' : 'transparent',
   '& .MuiBadge-badge': { fontSize: 10, height: 16, minWidth: 16, px: 0.5 },
 });
+
+const mapFocusSx = {
+  '&:focus-visible, &.Mui-focusVisible': {
+    outline: (theme: Theme) => `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+    outlineOffset: '-3px',
+  },
+};
+
+const mapFilledFocusSx = {
+  '&&:focus-visible, &&.Mui-focusVisible': {
+    outline: (theme: Theme) => `2px solid ${theme.palette.primary.contrastText}`,
+    outlineOffset: '-2px',
+    boxShadow: (theme: Theme) => `0 0 0 3px ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+  },
+};
 
 /**
  * Main application layout and state controller for the GEO.CA STAC Explorer.
@@ -1090,7 +1118,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               aria-controls={isResourcesOpen ? 'resources-panel' : undefined}
               aria-expanded={isResourcesOpen}
               onClick={() => toggleBlind('resources')}
-              sx={{ minHeight: 34, textTransform: 'none', textDecoration: 'underline', whiteSpace: 'nowrap' }}
+              sx={headerLinkSx}
             >
               {t('resources')}
             </Button>
@@ -1180,9 +1208,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             lang={language === 'en' ? 'fr' : 'en'}
             aria-label={language === 'en' ? 'Français' : 'English'}
             onClick={() => setLanguage(language === 'en' ? 'fr' : 'en')}
-            sx={{ minWidth: isMobile ? 44 : 0, minHeight: isMobile ? 44 : 34, px: isMobile ? 0.5 : 1, flexShrink: 0, textTransform: 'none', textDecoration: 'underline', fontWeight: 400 }}
+            sx={{ ...headerLinkSx, ...(isMobile && { minWidth: 44, minHeight: 44, px: 0.5 }), flexShrink: 0 }}
           >
-            {language === 'en' ? 'FR' : 'EN'}
+            {language === 'en' ? 'Français' : 'English'}
           </Button>
 
           <Blind open={isAuthOpen} onClose={() => setIsAuthOpen(false)} align="right" width={420}>
@@ -1260,28 +1288,19 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               : "rgb(221, 221, 221)"
             },
             '& .leaflet-control-attribution a': {
-              color: displayMode == 'dark'
-              ? "#009cda" 
-              : "#0078A8",
-              backgroundColor: displayMode == 'dark'
-              ? "rgba(0, 0, 0, 0.8)"
-              : "rgba(255, 255, 255, 0.8)"
+              color: 'primary.main',
             },
             '& .leaflet-control-attribution': {
-              color: displayMode == 'dark'
-              ? "#FFFFFF" 
-              : "#000000",
-              backgroundColor: displayMode == 'dark'
-              ? "rgba(0, 0, 0, 0.8)"
-              : "rgba(255, 255, 255, 0.8)"
+              color: 'text.primary',
+              backgroundColor: 'background.paper',
             },
-            '& .leaflet-tile-pane .leaflet-tile, & .leaflet-tile-pane canvas, & .leaflet-bar': {
+            '& .leaflet-tile-pane .leaflet-tile, & .leaflet-tile-pane canvas': {
               color: "#000000",
               filter: displayMode == 'dark'
               ? 'invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%)' 
               : 'none',
             },
-            '& .leaflet-marker-icon, & .leaflet-popup-content-wrapper': {
+            '& .leaflet-marker-icon:not(.stac-map-action-chip), & .leaflet-popup-content-wrapper': {
               filter: displayMode == 'dark' 
               ? 'invert(100%) hue-rotate(-180deg)' 
               : 'none',
@@ -1296,19 +1315,19 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               mapCornerControls={
                 <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderRadius: 1, boxShadow: 2 }}>
                   <Tooltip title={t('takeTour')}>
-                    <IconButton aria-label={t('takeTour')} onClick={handleStartTour} sx={barButtonSx(tourActive)}>
+                    <IconButton aria-label={t('takeTour')} onClick={handleStartTour} sx={{ ...barButtonSx(tourActive), width: appDesign.controlSize, height: appDesign.controlSize, ...mapFocusSx }}>
                       <GuidanceIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                   <Tooltip title={t('feedback')}>
-                    <IconButton aria-label={t('feedback')} aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)} sx={barButtonSx(feedbackOpen)}>
+                    <IconButton aria-label={t('feedback')} aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)} sx={{ ...barButtonSx(feedbackOpen), width: appDesign.controlSize, height: appDesign.controlSize, ...mapFocusSx }}>
                       <ChatBubbleOutlineIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                   <Tooltip title={t('resourcesGithub')}>
                     <IconButton component="a" href="https://github.com/eodms-sgdot" target="_blank" rel="noopener noreferrer"
                       aria-label={`${t('resourcesGithub')} (${t('resourcesNewTab')})`}
-                      sx={{ ...barButtonSx(false), '&.MuiIconButton-root': { color: 'text.secondary' } }}>
+                      sx={{ ...barButtonSx(false), width: appDesign.controlSize, height: appDesign.controlSize, ...mapFocusSx, '&.MuiIconButton-root': { color: 'text.secondary' } }}>
                       <GitHubIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
@@ -1318,13 +1337,13 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
                 <Box sx={{ display: 'flex', gap: 1 }}>
                   <Tooltip title={t('openSearchPanel')}>
                     <Fab size="small" color="primary" aria-label={t('openSearchPanel')} aria-controls="search-panel" aria-expanded={false}
-                      onClick={() => showLeftPanel(true)}>
+                      onClick={() => showLeftPanel(true)} sx={mapFilledFocusSx}>
                       <SearchIcon />
                     </Fab>
                   </Tooltip>
                   {loadedResults.length > 0 && <Tooltip title={t('openResultsPanel')}>
                     <Fab size="small" color="primary" aria-label={`${t('openResultsPanel')} (${loadedResults.length}${discovered.hasMore ? '…' : ''})`} aria-controls="results-panel" aria-expanded={false}
-                      onClick={() => showRightPanel(true)}>
+                      onClick={() => showRightPanel(true)} sx={mapFilledFocusSx}>
                       <Badge badgeContent={`${loadedResults.length}${discovered.hasMore ? '…' : ''}`} color="secondary">
                         <ManageSearchIcon />
                       </Badge>
@@ -1338,8 +1357,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
                 <IconButton aria-label={t(leftOpen ? 'closeSearchPanel' : 'openSearchPanel')} aria-expanded={leftOpen} aria-controls="search-panel"
                   onClick={() => showLeftPanel(!leftOpen)}
                   sx={{
-                    position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)',
-                    zIndex: 1001, width: 44, height: 36, borderRadius: 1,
+                    position: 'absolute', left: 10, top: 'var(--stac-panel-toggle-top, 64px)',
+                    zIndex: 1001, width: 44, height: appDesign.controlSize, borderRadius: 1, ...mapFocusSx,
                     bgcolor: 'background.paper', color: leftOpen ? 'primary.main' : 'text.secondary', boxShadow: 2,
                     '&:hover': { bgcolor: 'background.paper' },
                   }}>
@@ -1348,13 +1367,13 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
                 </IconButton>
               </Tooltip>
             )}
-            {!isMobile && (
+            {!isMobile && loadedResults.length > 0 && (
               <Tooltip title={t(rightOpen ? 'closeResultsPanel' : 'openResultsPanel')} placement="left">
                 <IconButton aria-label={t(rightOpen ? 'closeResultsPanel' : 'openResultsPanel')} aria-expanded={rightOpen} aria-controls="results-panel"
                   onClick={() => showRightPanel(!rightOpen)}
                   sx={{
-                    position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                    zIndex: 1001, width: 44, height: 36, borderRadius: 1,
+                    position: 'absolute', right: 10, top: 'var(--stac-panel-toggle-top, 64px)',
+                    zIndex: 1001, width: 44, height: appDesign.controlSize, borderRadius: 1, ...mapFocusSx,
                     bgcolor: 'background.paper', color: rightOpen ? 'primary.main' : 'text.secondary', boxShadow: 2,
                     '& .MuiBadge-badge': { right: 0, transform: 'translate(0, -50%)' },
                     '&:hover': { bgcolor: 'background.paper' },

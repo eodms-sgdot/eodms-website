@@ -8,7 +8,7 @@ import { useTheme } from '@mui/material/styles';
 import { bboxClip, pointOnFeature, polygon } from '@turf/turf';
 import { coordEach } from '@turf/meta';
 import { AppContext } from '../AppContext';
-import { getHighlightColor } from '../theme';
+import { appDesign, getHighlightColor } from '../theme';
 import 'leaflet/dist/leaflet.css';
 import 'leaflet-draw/dist/leaflet.draw.css';
 import 'leaflet-draw';
@@ -217,8 +217,15 @@ function ResultPaneInteractionController() {
   const map = useMap();
   useEffect(() => {
     const pane = map.getPane('stac-results')!;
-    const start = () => pane.classList.add('stac-aoi-tool-active');
-    const stop = () => pane.classList.remove('stac-aoi-tool-active');
+    const container = map.getContainer();
+    const start = () => {
+      pane.classList.add('stac-aoi-tool-active');
+      container.classList.add('stac-map-tool-active');
+    };
+    const stop = () => {
+      pane.classList.remove('stac-aoi-tool-active');
+      container.classList.remove('stac-map-tool-active');
+    };
     const startEvents = [L.Draw.Event.DRAWSTART, L.Draw.Event.EDITSTART, L.Draw.Event.DELETESTART];
     const stopEvents = [L.Draw.Event.DRAWSTOP, L.Draw.Event.EDITSTOP, L.Draw.Event.DELETESTOP];
     startEvents.forEach(event => map.on(event, start));
@@ -226,6 +233,7 @@ function ResultPaneInteractionController() {
     return () => {
       startEvents.forEach(event => map.off(event, start));
       stopEvents.forEach(event => map.off(event, stop));
+      stop();
     };
   }, [map]);
   return null;
@@ -296,18 +304,51 @@ function MapSizeObserver({ compact }: { compact: boolean }) {
   const map = useMap();
   useEffect(() => {
     const container = map.getContainer();
+    const parent = container.parentElement;
     const attribution = container.querySelector<HTMLElement>('.leaflet-control-attribution');
     const layerControl = container.querySelector<HTMLElement>('.stac-result-layer-control');
+    let observedToolbar: HTMLElement | null = null;
+    let observedSearchInput: HTMLElement | null = null;
     const updateSize = () => {
       const attributionHeight = attribution?.getBoundingClientRect().height ?? 0;
       const layerControlWidth = layerControl?.getBoundingClientRect().width ?? 0;
-      // Reserve room for the search bar, stacked zoom buttons, attribution, and their gaps.
-      const short = container.clientHeight < 44 + attributionHeight + 10 + 64 + 4;
+      const short = container.clientHeight < 44 + attributionHeight + 10 + 2 * appDesign.controlSize + 4;
       container.style.setProperty('--stac-attribution-height', `${attributionHeight}px`);
       container.style.setProperty('--stac-layer-control-width', `${layerControlWidth}px`);
-      container.classList.toggle('stac-compact-map', compact || container.clientHeight < 320);
       container.classList.toggle('stac-short-map', short);
       container.classList.toggle('stac-short-wide-map', short && container.clientWidth >= 360);
+      container.classList.toggle('stac-mobile-drawer-open', compact);
+      container.classList.toggle('stac-stacked-search', container.clientWidth < 500 && container.clientHeight >= 220 + attributionHeight);
+      const toolbar = container.querySelector<HTMLElement>('.stac-aoi-control');
+      const searchInput = container.querySelector<HTMLElement>('.leaflet-geosearch-bar input');
+      if (toolbar !== observedToolbar) {
+        if (observedToolbar) observer.unobserve(observedToolbar);
+        observedToolbar = toolbar;
+        if (toolbar) observer.observe(toolbar);
+      }
+      if (searchInput !== observedSearchInput) {
+        if (observedSearchInput) observer.unobserve(observedSearchInput);
+        observedSearchInput = searchInput;
+        if (searchInput) observer.observe(searchInput);
+      }
+      const mapRect = container.getBoundingClientRect();
+      const controlsBottom = Math.max(
+        searchInput ? searchInput.getBoundingClientRect().bottom + 2 : mapRect.top + 10 + appDesign.controlSize,
+        layerControl?.getBoundingClientRect().bottom ?? mapRect.top,
+      );
+      const minimumToggleTop = controlsBottom - mapRect.top + 8;
+      const toolbarButtons = toolbar?.querySelectorAll('.leaflet-draw-toolbar > a, .stac-aoi-import-slot').length || 6;
+      const requiredHeight = minimumToggleTop + appDesign.controlSize + 8
+        + toolbarButtons * appDesign.controlSize + 4 + 2 * appDesign.controlSize + 4 + 20 + attributionHeight;
+      container.classList.toggle('stac-compact-map', compact || container.clientHeight < requiredHeight);
+      if (parent) {
+        const cornerControls = container.querySelector<HTMLElement>('.stac-corner-controls');
+        const toolbarTop = toolbar?.getClientRects().length ? toolbar.getBoundingClientRect().top : mapRect.bottom;
+        const cornerTop = cornerControls?.getClientRects().length ? cornerControls.getBoundingClientRect().top : mapRect.bottom;
+        const toggleTop = Math.max(minimumToggleTop, Math.min(toolbarTop, cornerTop) - mapRect.top - appDesign.controlSize - 8);
+        const parentRect = parent.getBoundingClientRect();
+        parent.style.setProperty('--stac-panel-toggle-top', `${mapRect.top - parentRect.top + toggleTop}px`);
+      }
       map.invalidateSize({ animate: false, pan: false });
     };
     const observer = new ResizeObserver(updateSize);
@@ -315,11 +356,14 @@ function MapSizeObserver({ compact }: { compact: boolean }) {
     if (attribution) observer.observe(attribution);
     if (layerControl) observer.observe(layerControl);
     updateSize();
+    const frame = requestAnimationFrame(updateSize);
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
-      container.classList.remove('stac-compact-map', 'stac-short-map', 'stac-short-wide-map');
+      container.classList.remove('stac-compact-map', 'stac-short-map', 'stac-short-wide-map', 'stac-stacked-search', 'stac-mobile-drawer-open');
       container.style.removeProperty('--stac-attribution-height');
       container.style.removeProperty('--stac-layer-control-width');
+      parent?.style.removeProperty('--stac-panel-toggle-top');
     };
   }, [compact, map]);
   return null;
@@ -632,12 +676,13 @@ function createPointSearchBbox(longitude: number, latitude: number): [number, nu
  * Adds a confirmation chip beside the location pin created by a right-click.
  * Ignores clicks that finish a draw, edit or delete gesture.
  */
-function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, color }: {
+function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, color, textColor }: {
   onCancel: () => void;
   onCandidateSelected: (longitude: number, latitude: number) => boolean;
   drawnItemsRef: React.RefObject<L.FeatureGroup>;
   label: string;
   color: string;
+  textColor: string;
 }) {
   const map = useMap();
   const [point, setPoint] = useState<LatLng | null>(null);
@@ -651,8 +696,8 @@ function ClickToSearch({ onCancel, onCandidateSelected, drawnItemsRef, label, co
   const icon = useMemo(() => L.divIcon({
     className: 'stac-search-here',
     iconSize: [0, 0],
-    html: `<span class="chip" style="background:${color}">${label} &rarr;</span>`,
-  }), [label, color]);
+    html: `<span class="chip" style="background:${color};color:${textColor}">${label} &rarr;</span>`,
+  }), [label, color, textColor]);
 
   useEffect(() => {
     const drawnItems = drawnItemsRef.current;
@@ -801,6 +846,8 @@ const FOOTPRINT_STAGGER_MAX_MS = 700;
 const EMPTY_SET: ReadonlySet<string> = new Set();
 const FootprintStyles = () => {
   const theme = useTheme();
+  const controlBorder = theme.palette.mode === 'dark' ? appDesign.darkBorder : appDesign.lightBorder;
+  const controlHover = theme.palette.mode === 'dark' ? appDesign.darkHover : appDesign.lightHover;
   
   // Centralized AOI button icon definitions for consistent styling
   // Add new buttons by adding entries here - the styling will be automatically applied
@@ -825,18 +872,32 @@ const FootprintStyles = () => {
     '.stac-location-search-map .leaflet-geosearch-bar': {
       margin: '10px 0 0 10px',
       width: 'min(400px, calc(100% - var(--stac-layer-control-width, 140px) - 30px))',
+      maxWidth: 'none',
+    },
+    '.stac-location-search-map.stac-stacked-search .leaflet-geosearch-bar': {
+      width: 'calc(100% - 20px)',
     },
     '.leaflet-container .leaflet-control-zoom': {
-      border: `2px solid ${theme.palette.divider}`,
+      border: `2px solid ${controlBorder}`,
       backgroundClip: 'padding-box',
     },
-    '.leaflet-container .leaflet-control-zoom a': { width: 30, height: 30, lineHeight: '30px' },
+    '.leaflet-container .leaflet-control-zoom a': {
+      width: appDesign.controlSize, height: appDesign.controlSize, lineHeight: `${appDesign.controlSize}px`,
+      backgroundColor: theme.palette.background.paper, color: theme.palette.text.primary,
+    },
+    '.leaflet-container .leaflet-control-zoom a:hover': { backgroundColor: controlHover },
     '.leaflet-container .leaflet-bottom.leaflet-left .leaflet-control-zoom': {
       marginBottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
     },
     '.stac-center-controls': {
       position: 'absolute', left: '50%', bottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
       transform: 'translateX(-50%)', zIndex: 1001,
+    },
+    '.stac-compact-map .leaflet-bottom.leaflet-right .stac-corner-controls': {
+      marginBottom: `calc(var(--stac-attribution-height, 0px) + ${appDesign.controlSize + 14}px)`,
+    },
+    '.stac-mobile-drawer-open:not(.stac-map-tool-active) .leaflet-bottom.leaflet-right .stac-corner-controls': {
+      marginBottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
     },
     '@container (max-width: 570px)': {
       '.stac-compact-map .stac-center-controls': {
@@ -848,7 +909,60 @@ const FootprintStyles = () => {
         bottom: 'calc(var(--stac-attribution-height, 0px) + 54px)',
       },
     },
-    '.leaflet-container .leaflet-geosearch-bar input': { fontFamily: theme.typography.fontFamily },
+    '.stac-location-search-map .leaflet-geosearch-bar form': {
+      padding: 0,
+      border: `2px solid ${controlBorder}`,
+      backgroundColor: theme.palette.background.paper,
+      color: theme.palette.text.primary,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar form input': {
+      minWidth: 0,
+      width: '100%',
+      minHeight: appDesign.controlSize,
+      height: 'auto',
+      padding: `8px ${appDesign.controlSize + 8}px 8px 12px`,
+      textIndent: 0,
+      font: `${appDesign.interfaceText}/1.4 ${theme.typography.fontFamily}`,
+      backgroundColor: theme.palette.background.paper,
+      color: theme.palette.text.primary,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar form input::placeholder': {
+      color: theme.palette.text.secondary,
+      opacity: 1,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar button.reset': {
+      width: appDesign.controlSize,
+      height: appDesign.controlSize,
+      padding: 0,
+      lineHeight: `${appDesign.controlSize}px`,
+      fontSize: '1.25rem',
+      backgroundColor: theme.palette.background.paper,
+      color: theme.palette.text.primary,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar button.reset:hover': { backgroundColor: controlHover },
+    '.stac-location-search-map .leaflet-geosearch-bar .results': {
+      backgroundColor: theme.palette.background.paper,
+      color: theme.palette.text.primary,
+      fontSize: appDesign.interfaceText,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar .results > *': {
+      minHeight: appDesign.controlSize,
+      lineHeight: 1.4,
+      padding: '8px 12px',
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar .results.active': { borderColor: controlBorder },
+    '.stac-location-search-map .leaflet-geosearch-bar .results > .active, .stac-location-search-map .leaflet-geosearch-bar .results > :hover': {
+      backgroundColor: controlHover,
+      borderColor: controlBorder,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar form:focus-within': {
+      outline: `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+      outlineOffset: 1,
+    },
+    '.stac-location-search-map .leaflet-geosearch-bar button.reset:focus-visible': {
+      outline: `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+      outlineOffset: '-3px',
+    },
     '@keyframes stacControlHint': {
       '0%, 100%': { outlineColor: theme.palette.primary.main },
       '50%': { outlineColor: 'transparent' },
@@ -858,28 +972,9 @@ const FootprintStyles = () => {
       outlineOffset: 2,
       animation: 'stacControlHint 0.8s ease-in-out 3',
     },
-    ...(theme.palette.mode === 'dark' ? {
-      '.stac-location-search-map .leaflet-geosearch-bar form, .stac-location-search-map .leaflet-geosearch-bar form input, .stac-location-search-map .leaflet-geosearch-bar .results, .stac-location-search-map .leaflet-geosearch-bar button.reset': {
-        backgroundColor: theme.palette.background.paper,
-        color: theme.palette.text.primary,
-      },
-      '.stac-location-search-map .leaflet-geosearch-bar form input::placeholder': {
-        color: theme.palette.text.secondary,
-        opacity: 1,
-      },
-      '.stac-location-search-map .leaflet-geosearch-bar .results.active': {
-        borderColor: theme.palette.divider,
-      },
-      '.stac-location-search-map .leaflet-geosearch-bar .results > .active, .stac-location-search-map .leaflet-geosearch-bar .results > :hover, .stac-location-search-map .leaflet-geosearch-bar button.reset:hover': {
-        backgroundColor: theme.palette.action.hover,
-        borderColor: theme.palette.divider,
-      },
-      '.stac-location-search-map .leaflet-geosearch-bar form:focus-within': {
-        outline: `2px solid ${theme.palette.primary.main}`,
-      },
-    } : {}),
     '.stac-result-layer-control': { top: 10, zIndex: 1000 },
     '.stac-location-search-map .stac-result-layer-control': { zIndex: 999 },
+    '.stac-location-search-map.stac-stacked-search .stac-result-layer-control': { top: appDesign.controlSize + 24 },
     '@keyframes stacFootprintIn': {
       from: { opacity: 0, transform: 'scale(0.85)' },
       to: { opacity: 1, transform: 'none' },
@@ -891,42 +986,36 @@ const FootprintStyles = () => {
       transition: 'fill-opacity 150ms ease, stroke-opacity 150ms ease, stroke-width 150ms ease',
     },
     '.leaflet-container .stac-aoi-tool-active .leaflet-interactive': { pointerEvents: 'none' },
-    '.stac-item-id-chip': { pointerEvents: 'none' },
-    '.stac-item-id-chip .stac-item-label': {
-      display: 'block',
-      boxSizing: 'border-box',
-      width: 'max-content',
-      maxWidth: 'min(340px, 70vw)',
-      padding: '5px 8px',
-      borderRadius: '4px',
-      border: '2px solid #fff',
-      boxShadow: '0 1px 4px rgba(0,0,0,0.35)',
-      font: `700 12px/1.3 ${theme.typography.fontFamily}`,
-      overflowWrap: 'anywhere',
+    '.stac-map-action-chip': { pointerEvents: 'none', width: 'max-content !important', height: 'auto !important' },
+    '.stac-map-actions': {
+      pointerEvents: 'auto', display: 'flex', alignItems: 'center',
+      backgroundColor: theme.palette.background.paper, borderRadius: theme.shape.borderRadius, boxShadow: theme.shadows[2],
     },
-    '.stac-map-action-chip': { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, width: 'max-content !important', height: 'auto !important' },
-    '.stac-map-actions': { pointerEvents: 'auto', display: 'flex', alignItems: 'center', gap: 4 },
+    '.stac-map-actions .MuiIconButton-root': { width: appDesign.controlSize, height: appDesign.controlSize, borderRadius: 6 },
+    '.stac-map-actions .MuiIconButton-root:focus-visible, .stac-map-actions .MuiIconButton-root.Mui-focusVisible': {
+      outline: `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+      outlineOffset: '-3px',
+    },
     '.stac-map-primary-actions:empty, .stac-map-extra-actions:empty': { display: 'none' },
     '.stac-search-here': { overflow: 'visible', cursor: 'pointer' },
     '.stac-search-here .chip': {
       position: 'absolute',
       left: 18,
-      top: -13,
-      height: 26,
-      padding: '0 10px',
+      top: -appDesign.controlSize / 2,
+      height: appDesign.controlSize,
+      padding: '0 12px',
       display: 'flex',
       alignItems: 'center',
-      borderRadius: 13,
-      color: '#fff',
+      borderRadius: appDesign.controlSize / 2,
       whiteSpace: 'nowrap',
-      font: `600 13px/1 ${theme.typography.fontFamily}`,
+      font: `600 ${appDesign.interfaceText}/1.2 ${theme.typography.fontFamily}`,
       boxShadow: '0 2px 6px rgba(0,0,0,0.3)',
       transformOrigin: 'left center',
       animation: 'stacFootprintIn 200ms ease-out both',
       transition: 'filter 120ms ease',
     },
     '.stac-aoi-control': {
-      border: `2px solid ${theme.palette.divider}`,
+      border: `2px solid ${controlBorder}`,
       borderRadius: 4,
       backgroundColor: theme.palette.background.paper,
       backgroundClip: 'padding-box',
@@ -934,6 +1023,7 @@ const FootprintStyles = () => {
       flexDirection: 'column',
       width: 'fit-content',
     },
+    '.stac-mobile-drawer-open:not(.stac-map-tool-active) .stac-aoi-control': { display: 'none' },
     '.stac-aoi-control .leaflet-draw-toolbar': {
       border: 0,
       borderRadius: 0,
@@ -943,11 +1033,11 @@ const FootprintStyles = () => {
       flexDirection: 'column',
     },
     '.stac-aoi-control .leaflet-draw-toolbar > a': {
-      width: 30,
-      height: 30,
-      lineHeight: '30px',
+      width: appDesign.controlSize,
+      height: appDesign.controlSize,
+      lineHeight: `${appDesign.controlSize}px`,
       borderRadius: 0,
-      borderBottom: `1px solid ${theme.palette.divider}`,
+      borderBottom: `1px solid ${controlBorder}`,
       backgroundColor: theme.palette.background.paper,
       color: theme.palette.text.primary,
       backgroundImage: 'none !important',
@@ -959,8 +1049,8 @@ const FootprintStyles = () => {
       top: '50%',
       left: '50%',
       transform: 'translate(-50%, -50%)',
-      width: '16px',
-      height: '16px',
+      width: '20px',
+      height: '20px',
       backgroundSize: 'contain',
       backgroundRepeat: 'no-repeat',
     },
@@ -979,8 +1069,8 @@ const FootprintStyles = () => {
       top: '50%',
       left: '50%',
       transform: 'translate(-50%, -50%)',
-      width: '16px',
-      height: '16px',
+      width: '20px',
+      height: '20px',
       backgroundImage: aoiButtonIcons.coordinate,
       backgroundSize: 'contain',
       backgroundRepeat: 'no-repeat',
@@ -991,25 +1081,37 @@ const FootprintStyles = () => {
       top: '50%',
       left: '50%',
       transform: 'translate(-50%, -50%)',
-      width: '16px',
-      height: '16px',
+      width: '20px',
+      height: '20px',
       backgroundImage: aoiButtonIcons.delete,
       backgroundSize: 'contain',
       backgroundRepeat: 'no-repeat',
       zIndex: 2,
     },
     '.stac-aoi-control .leaflet-draw-toolbar > a:hover, .stac-aoi-control .leaflet-draw-actions a:hover': {
-      backgroundColor: theme.palette.action.hover,
+      backgroundColor: controlHover,
     },
     '.stac-aoi-control .leaflet-draw-actions a': {
       backgroundColor: theme.palette.background.paper,
-      borderLeft: `1px solid ${theme.palette.divider}`,
+      borderLeft: `1px solid ${controlBorder}`,
       color: theme.palette.text.primary,
+      height: appDesign.controlSize,
+      lineHeight: `${appDesign.controlSize}px`,
+      fontSize: appDesign.interfaceText,
+    },
+    '.stac-aoi-control .leaflet-draw-actions': {
+      left: '100% !important',
+    },
+    '.leaflet-container .leaflet-control-zoom a:focus-visible, .stac-aoi-control a:focus-visible, .stac-aoi-control button:focus-visible': {
+      outline: `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+      outlineOffset: '-3px',
+      position: 'relative',
+      zIndex: 3,
     },
     '.stac-aoi-control .stac-aoi-import-slot': {
-      width: 30,
-      height: 30,
-      borderBottom: `1px solid ${theme.palette.divider}`,
+      width: appDesign.controlSize,
+      height: appDesign.controlSize,
+      borderBottom: `1px solid ${controlBorder}`,
       backgroundColor: theme.palette.background.paper,
     },
     '.stac-compact-map .stac-aoi-control, .stac-compact-map .stac-aoi-control .leaflet-draw-toolbar': {
@@ -1017,22 +1119,22 @@ const FootprintStyles = () => {
     },
     '.stac-compact-map .leaflet-bottom.leaflet-left .stac-aoi-control': {
       position: 'absolute',
-      left: 40,
+      left: appDesign.controlSize + 10,
       bottom: 0,
       marginBottom: 'calc(var(--stac-attribution-height, 0px) + 10px)',
     },
     '.stac-compact-map .stac-aoi-control .stac-aoi-import-slot': {
       borderBottom: 0,
-      boxShadow: `inset -1px 0 ${theme.palette.divider}`,
+      boxShadow: `inset -1px 0 ${controlBorder}`,
     },
     '.stac-compact-map .stac-aoi-control .leaflet-draw-toolbar > a': {
       borderBottom: 0,
-      borderRight: `1px solid ${theme.palette.divider}`,
+      borderRight: `1px solid ${controlBorder}`,
     },
     '.stac-compact-map .stac-aoi-control .leaflet-draw-actions': {
       left: '0 !important',
       top: 'auto !important',
-      bottom: '30px !important',
+      bottom: `${appDesign.controlSize}px !important`,
     },
     '.stac-compact-map .stac-aoi-control .leaflet-draw-section:last-of-type .leaflet-draw-actions': {
       left: 'auto !important',
@@ -1040,10 +1142,19 @@ const FootprintStyles = () => {
     },
     '.stac-short-wide-map .leaflet-control-zoom': { display: 'flex' },
     '.stac-short-wide-map .leaflet-control-zoom-in': {
-      borderBottom: 0, borderRight: `1px solid ${theme.palette.divider}`, borderRadius: '2px 0 0 2px',
+      borderBottom: 0, borderRight: `1px solid ${controlBorder}`, borderRadius: '2px 0 0 2px',
     },
     '.stac-short-wide-map .leaflet-control-zoom-out': { borderRadius: '0 2px 2px 0' },
-    '.stac-short-wide-map .leaflet-bottom.leaflet-left .stac-aoi-control': { left: 70 },
+    '.stac-short-wide-map .leaflet-bottom.leaflet-left .stac-aoi-control': { left: 2 * appDesign.controlSize + 10 },
+    '@container (max-width: 440px)': {
+      '.stac-compact-map:has(.stac-center-controls) .leaflet-bottom.leaflet-right .stac-corner-controls': {
+        marginBottom: `calc(var(--stac-attribution-height, 0px) + ${2 * appDesign.controlSize + 22}px)`,
+      },
+      '.stac-compact-map .stac-aoi-control .leaflet-draw-section:not(:last-of-type) .leaflet-draw-actions': {
+        left: `-${appDesign.controlSize}px !important`,
+      },
+      '.stac-compact-map .stac-aoi-control .leaflet-draw-actions a': { fontSize: '0.875rem' },
+    },
     '.stac-short-map .leaflet-bottom.leaflet-left': { zIndex: 1001 },
     '@container (min-width: 600px)': {
       '.stac-short-wide-map .stac-aoi-control .leaflet-draw-section': { position: 'static' },
@@ -1052,8 +1163,8 @@ const FootprintStyles = () => {
       },
     },
     '.stac-location-search-map.stac-short-map:not(.stac-short-wide-map) .leaflet-geosearch-bar': {
-      marginLeft: 54,
-      width: 'min(400px, calc(100% - var(--stac-layer-control-width, 140px) - 74px))',
+      marginLeft: appDesign.controlSize + 24,
+      width: `min(400px, calc(100% - var(--stac-layer-control-width, 140px) - ${appDesign.controlSize + 44}px))`,
     },
     '.stac-aoi-control .leaflet-draw-edit-remove': {
       borderRight: 0,
@@ -1073,7 +1184,7 @@ const FootprintStyles = () => {
       padding: '0 3px',
       boxSizing: 'border-box',
       borderRadius: 8,
-      backgroundColor: '#d32f2f',
+      backgroundColor: '#b3192e',
       color: '#fff',
       font: `700 10px/16px ${theme.typography.fontFamily}`,
       textAlign: 'center',
@@ -1097,7 +1208,7 @@ const FootprintStyles = () => {
       width: 18,
       height: 18,
       transform: 'translate(-50%, -50%)',
-      backgroundColor: '#d32f2f',
+      backgroundColor: theme.palette.error.main,
       maskImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 9h2v9H8zm6 0h2v9h-2zM18 4h-3.5l-1-1h-5l-1 1H5v2h14V4zM6 7v12c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6z'/%3E%3C/svg%3E\")",
       maskRepeat: 'no-repeat',
       maskPosition: 'center',
@@ -1107,7 +1218,10 @@ const FootprintStyles = () => {
       WebkitMaskPosition: 'center',
       WebkitMaskSize: 'contain',
     },
-    '.stac-search-here:hover .chip, .stac-search-here:focus-visible .chip': { filter: 'brightness(1.15)' },
+    '.stac-search-here:focus-visible .chip': {
+      outline: `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+      outlineOffset: 2,
+    },
     '@media (prefers-reduced-motion: reduce)': {
       '.stac-location-search-map .stac-instruction-highlight': { animation: 'none' },
       '.stac-footprint, .stac-search-here .chip': { animation: 'none', transition: 'none' },
@@ -1131,6 +1245,7 @@ function MapCornerControls({ children, centered = false }: { children: ReactNode
       map.getContainer().appendChild(container);
       return () => { container.remove(); };
     }
+    container.classList.add('stac-corner-controls');
     const control = new L.Control({ position: 'bottomright' });
     control.onAdd = () => container;
     control.addTo(map);
@@ -1315,7 +1430,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       <Pane name={AOI_LOCATION_PANE} pane="overlayPane" style={{ zIndex: 200 }}>
         <SearchControl onPointSelected={replaceLocationAoi} searchLabel={t(showLocationSearchBar ? 'addressOrPlacePlaceholder' : 'locationPlaceholder')} clearLabel={t('clear')} selectedProvider={locationSearchProvider} showBar={showLocationSearchBar}/>
         <DrawControl onOpenCoordinateEntry={handleOpenCoordinateEntry} coordinateEntryLabel={t('coordinateEntry')} drawnItemsRef={drawnItemsRef} drawnLocationActionsRef={drawnLocationActionsRef} aoiBbox={aoiBbox} aoiGeometry={aoiGeometry} onAoiImported={onAoiImported} setBbox={setBbox} locationPoint={locationPoint}/>
-        <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleMapCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} />
+        <ClickToSearch onCancel={handleCancelSearchHere} onCandidateSelected={handleMapCandidateSelected} drawnItemsRef={drawnItemsRef} label={t('searchHere')} color={brandColor} textColor={theme.palette.primary.contrastText} />
       </Pane>
       {geocodingError && (locationPoint?.bbox.join(',') === aoiBbox
         || (failedCombinedPoint && aoiGeometry && getAoiParts(aoiGeometry).some(part =>
@@ -1327,7 +1442,7 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
       {mapCornerControls && <MapCornerControls>{mapCornerControls}</MapCornerControls>}
       {mapCenterControls && <MapCornerControls centered>{mapCenterControls}</MapCornerControls>}
 
-      <div ref={resultLayerControlRef} className="stac-result-layer-control" style={{ position: 'absolute', right: 10 }}>
+      <div ref={resultLayerControlRef} className="stac-result-layer-control" hidden={searchResults.length === 0} style={{ position: 'absolute', right: 10 }}>
         <ToggleButtonGroup
           exclusive
           size="small"
@@ -1343,7 +1458,14 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
           sx={{
             bgcolor: 'background.paper',
             boxShadow: 2,
-            '& .MuiToggleButton-root': { px: 1.25, py: 0.5, textTransform: 'none' },
+            '& .MuiToggleButton-root': {
+              minHeight: appDesign.controlSize, px: 1.25, py: 0.5,
+              fontSize: appDesign.interfaceText, textTransform: 'none',
+              '&:focus-visible, &.Mui-focusVisible': {
+                outline: `3px solid ${theme.palette.mode === 'dark' ? theme.palette.primary.main : appDesign.lightFocus}`,
+                outlineOffset: '-3px', position: 'relative', zIndex: 1,
+              },
+            },
             '& .MuiToggleButton-root.Mui-selected': { color: 'primary.main', bgcolor: 'action.selected' },
           }}
         >
@@ -1447,11 +1569,13 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
         if (allowThumbnailRotation && activeThumbnails[item.id] && getLatLonCoordsFromGeometry(item.geometry).length >= 4) return null;
         const position = getRepresentativePosition(item);
         if (!position) return null;
+        const coords = activeThumbnails[item.id] ? getLatLonCoordsFromGeometry(item.geometry) : [];
+        const thumbnailCorners: [LatLng, LatLng, LatLng] | undefined = coords.length >= 4
+          ? [new LatLng(coords[0][0], coords[0][1]), new LatLng(coords[1][0], coords[1][1]), new LatLng(coords[3][0], coords[3][1])]
+          : undefined;
 
-        const orderKey = item.properties?.order_key;
-        const label = orderKey === null || orderKey === undefined ? item.id : String(orderKey);
-        return <MapActionChip key={`focused-item-${item.id}-${label}-${theme.palette.mode}-${brandColor}`} id={item.id} label={label}
-          position={position} onTargetChange={onMapActionTargetChange} />;
+        return <MapActionChip key={`focused-item-${item.id}`} id={item.id}
+          position={position} thumbnailCorners={thumbnailCorners} onTargetChange={onMapActionTargetChange} />;
       })()}
 
       {Object.entries(activeThumbnails).map(([id, url]) => {

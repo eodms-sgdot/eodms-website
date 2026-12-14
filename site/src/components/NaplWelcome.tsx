@@ -2,6 +2,7 @@ import { Box, Typography } from '@mui/material';
 import { AppContext } from '../AppContext';
 import { useContext } from 'react';
 import WelcomeHero from './WelcomeHero';
+import { appDesign } from '../theme';
 
 export default function NaplWelcome({ hideHero = false }: { hideHero?: boolean }) {
   const { t } = useContext(AppContext)!;
@@ -21,7 +22,7 @@ export default function NaplWelcome({ hideHero = false }: { hideHero?: boolean }
         />
       }
     >
-      <Typography variant="subtitle1" component="h1" sx={{ fontWeight: 700 }}>
+      <Typography variant="subtitle1" component="h1" sx={{ fontFamily: appDesign.headingFont, fontWeight: 700 }}>
         {t('naplWelcomeTitle')}
       </Typography>
     </WelcomeHero>

@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react';
 import { Button, ButtonBase, Divider, IconButton, ListItemIcon, ListItemText, Menu, MenuItem, Snackbar, Tooltip } from '@mui/material';
+import type { TooltipProps } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ArrowDropDownIcon from '@mui/icons-material/ArrowDropDown';
@@ -15,7 +16,7 @@ export interface DownloadableAsset {
 }
 
 /** Download button for items whose files are directly downloadable; offers a file menu when there is more than one. */
-export default function AssetDownloadButton({ assets, compact = false, bulkActions = false }: { assets: DownloadableAsset[]; compact?: boolean; bulkActions?: boolean }) {
+export default function AssetDownloadButton({ assets, compact = false, bulkActions = false, tooltipSlotProps }: { assets: DownloadableAsset[]; compact?: boolean; bulkActions?: boolean; tooltipSlotProps?: TooltipProps['slotProps'] }) {
   const { t } = useContext(AppContext)!;
   const folderDownload = useContext(AssetFolderDownloadContext);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
@@ -34,7 +35,7 @@ export default function AssetDownloadButton({ assets, compact = false, bulkActio
 
   if (compact && assets.length === 1) {
     return (
-      <Tooltip title={`${t('download')} - ${assets[0].title}`}>
+      <Tooltip title={`${t('download')} - ${assets[0].title}`} slotProps={tooltipSlotProps}>
         <IconButton size="small" color="success" aria-label={t('download')} href={assets[0].href} target="_blank" rel="noopener noreferrer">
           <DownloadIcon fontSize="small" />
         </IconButton>
@@ -62,7 +63,7 @@ export default function AssetDownloadButton({ assets, compact = false, bulkActio
 
   return (
     <>
-      <Tooltip title={t('chooseFileHover')}>
+      <Tooltip title={t('chooseFileHover')} slotProps={tooltipSlotProps}>
         {compact ? (
           <IconButton
             size="small"

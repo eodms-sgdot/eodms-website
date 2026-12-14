@@ -39,6 +39,7 @@ import {
   Snackbar,
   Alert,
 } from "@mui/material";
+import type { TooltipProps } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import { keyframes } from "@emotion/react";
 import CloseIcon from "@mui/icons-material/Close";
@@ -47,7 +48,7 @@ import type { STACCollection, STACItem } from "../types";
 import { isProcessingItem } from "../utils/ProcessingCollection";
 import { AppContext } from "../AppContext";
 import PanelHeader, { DialogPanelHeader } from "./PanelHeader";
-import { getHighlightColor } from "../theme";
+import { appDesign, getHighlightColor } from "../theme";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DownloadIcon from "@mui/icons-material/Download";
@@ -69,6 +70,7 @@ import ScienceIcon from "@mui/icons-material/Science";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import CopyErrorDetailsButton from "./CopyErrorDetailsButton";
 import AssetDownloadButton, { type DownloadableAsset } from "./AssetDownloadButton";
+import { mapTooltipSlotProps } from "../utils/MapTooltip";
 import { getNaplOrderOptions, NaplHttpError, normalizeNaplSelection, submitNaplOrder, type NaplOrderOptions, type NaplOrderSelection } from "../services/NaplOrderService";
 import type { ExplorerExperience } from "../experiences";
 import NaplContactInfo from "./NaplContactInfo";
@@ -989,7 +991,7 @@ export default function ResultsPanel({
   }
 
   /** Download/order controls for one item, shared by the card and table views. */
-  const renderOrderActions = (item: STACItem, compact = false) => {
+  const renderOrderActions = (item: STACItem, compact = false, tooltipSlotProps?: TooltipProps["slotProps"]) => {
     const associatedOrder = orders.find(o => o?.itemIds?.includes(item.id));
     const isItemLoading = !!itemsLoading[item.id];
     const canOrderItem: boolean = !!item.assets.product;
@@ -1007,7 +1009,7 @@ export default function ResultsPanel({
 
       if (isNaplExperience && !canOrderItem) {
         action = (
-          <Tooltip title={userId && authToken ? naplCartActionLabel : t("loginToOrder")}>
+          <Tooltip title={userId && authToken ? naplCartActionLabel : t("loginToOrder")} slotProps={tooltipSlotProps}>
             <span><IconButton size="small" color="primary" disabled={!userId || !authToken || naplSubmitting || naplOptionsLoading} aria-label={naplCartActionLabel} onClick={() => void openNaplOrder([item])}>
               {renderNaplCartCount(item.id)}
             </IconButton></span>
@@ -1016,7 +1018,7 @@ export default function ResultsPanel({
       } else if (isOrderingSupported && canOrderItem) {
         if (directDownload && !loginRequired) {
           action = (
-            <Tooltip title={t("download")}>
+            <Tooltip title={t("download")} slotProps={tooltipSlotProps}>
               <IconButton size="small" color="success" aria-label={t("download")} href={directDownload} target="_blank" rel="noopener noreferrer">
                 <DownloadIcon fontSize="small" />
               </IconButton>
@@ -1024,13 +1026,13 @@ export default function ResultsPanel({
           );
         } else if (!userId) {
           action = (
-            <Tooltip title={t("loginToOrder")}>
+            <Tooltip title={t("loginToOrder")} slotProps={tooltipSlotProps}>
               <span><IconButton size="small" disabled aria-label={t("orderZip")}>{isNaplExperience ? <AddCardSharpIcon fontSize="small" /> : <DownloadingSharpIcon fontSize="small" />}</IconButton></span>
             </Tooltip>
           );
         } else if (!associatedOrder) {
           action = (
-            <Tooltip title={isItemLoading ? t("requesting") : `${t("orderZip")} - ${t("downloadZipArchive")}`}>
+            <Tooltip title={isItemLoading ? t("requesting") : `${t("orderZip")} - ${t("downloadZipArchive")}`} slotProps={tooltipSlotProps}>
               <span>
                 <IconButton size="small" color="primary" disabled={isItemLoading} aria-label={t("orderZip")} onClick={order}>
                   {isItemLoading ? <CircularProgress size={18} /> : isNaplExperience ? <AddCardSharpIcon fontSize="small" /> : <DownloadingSharpIcon fontSize="small" />}
@@ -1041,7 +1043,7 @@ export default function ResultsPanel({
         } else if (associatedOrder.status === "Available") {
           const done = downloadedOrders.has(associatedOrder.orderId);
           action = (
-            <Tooltip title={(done ? t("downloadAgain") : t("download")) + filesize}>
+            <Tooltip title={(done ? t("downloadAgain") : t("download")) + filesize} slotProps={tooltipSlotProps}>
               <IconButton
                 size="small"
                 color="success"
@@ -1059,7 +1061,7 @@ export default function ResultsPanel({
           );
         } else if (associatedOrder.status === "Failed") {
           action = (
-            <Tooltip title={`${t("retryOrder")} - ${associatedOrder.error || associatedOrder.message || `${t("currentStatus")}: ${associatedOrder.serverStatus ?? associatedOrder.status}`}`}>
+            <Tooltip title={`${t("retryOrder")} - ${associatedOrder.error || associatedOrder.message || `${t("currentStatus")}: ${associatedOrder.serverStatus ?? associatedOrder.status}`}`} slotProps={tooltipSlotProps}>
               <span>
                 <IconButton size="small" color="error" disabled={isItemLoading} aria-label={t("retryOrder")} onClick={order}>
                   <ReplayIcon fontSize="small" />
@@ -1070,7 +1072,7 @@ export default function ResultsPanel({
         } else {
           action = (
             <>
-              <Tooltip title={`${t("preparingHover")} ${t("currentStatus")}: ${associatedOrder.serverStatus ?? associatedOrder.status}.${associatedOrder.nextCheckAt ? ` ${t("nextCheck")} ${new Date(associatedOrder.nextCheckAt).toLocaleTimeString()}.` : ''}`}>
+              <Tooltip title={`${t("preparingHover")} ${t("currentStatus")}: ${associatedOrder.serverStatus ?? associatedOrder.status}.${associatedOrder.nextCheckAt ? ` ${t("nextCheck")} ${new Date(associatedOrder.nextCheckAt).toLocaleTimeString()}.` : ''}`} slotProps={tooltipSlotProps}>
                 <Box component="span" role="img" aria-label={t("preparing")} sx={{ position: "relative", display: "inline-flex", alignItems: "center", justifyContent: "center", width: 30, height: 30 }}>
                   <CircularProgress
                     size={28}
@@ -1083,7 +1085,7 @@ export default function ResultsPanel({
                   <HourglassEmptyIcon color="warning" sx={{ fontSize: 16 }} />
                 </Box>
               </Tooltip>
-              <Tooltip title={t("cancelPreparing")}>
+              <Tooltip title={t("cancelPreparing")} slotProps={tooltipSlotProps}>
                 <IconButton size="small" aria-label={t("cancelPreparing")} onClick={() => expireOrder(associatedOrder.orderId)}>
                   <CloseIcon fontSize="small" />
                 </IconButton>
@@ -1095,7 +1097,7 @@ export default function ResultsPanel({
 
       return (
         <>
-          {directAssets.length > 0 && <AssetDownloadButton assets={directAssets} compact bulkActions />}
+          {directAssets.length > 0 && <AssetDownloadButton assets={directAssets} compact bulkActions tooltipSlotProps={tooltipSlotProps} />}
           {action}
         </>
       );
@@ -1412,9 +1414,10 @@ export default function ResultsPanel({
               <Button
                 onClick={onClear}
                 sx={{
-                  color: "white",
+                  color: "inherit",
                   textTransform: "none",
                   textDecoration: "underline",
+                  fontSize: appDesign.interfaceText,
                 }}
               >
                 {t("clear")}
@@ -1434,8 +1437,8 @@ export default function ResultsPanel({
             value={view}
             onChange={(_, next: ResultsView | null) => changeView(next)}
             sx={{
-              "& .MuiToggleButton-root": { color: "white", borderColor: alpha("#fff", 0.5), py: 0.25 },
-              "& .Mui-selected": { bgcolor: `${alpha("#fff", 0.25)} !important` },
+              "& .MuiToggleButton-root": { color: "inherit", borderColor: alpha(theme.palette.primary.contrastText, 0.5), py: 0.25 },
+              "& .Mui-selected": { bgcolor: `${alpha(theme.palette.primary.contrastText, 0.25)} !important` },
             }}
             data-tour="view-toggle"
           >
@@ -1446,7 +1449,7 @@ export default function ResultsPanel({
               <Tooltip title={t("tableView")}><TableRowsIcon fontSize="small" /></Tooltip>
             </ToggleButton>
           </ToggleButtonGroup>
-          <IconButton aria-label={t("close")} onClick={onClose} size="small" sx={{ color: "white" }}>
+          <IconButton aria-label={t("close")} onClick={onClose} size="small" sx={{ color: "inherit" }}>
             <CloseIcon />
           </IconButton>
         </Box>
@@ -1470,7 +1473,7 @@ export default function ResultsPanel({
               </Badge>
             </Tooltip>
             <ButtonGroup size="small" variant="outlined" aria-label={`${t('cart')} ${t('actions')}`}
-              sx={{ '& .MuiButtonGroup-grouped': { minWidth: 34, px: 0.5, py: 0.5 } }}>
+              sx={{ '& .MuiButtonGroup-grouped': { minWidth: appDesign.controlSize, px: 0.5, py: 0.5 } }}>
               <Tooltip title={cartLoginBlocked ? t("loginToOrder") : isNaplExperience && !cartItems[0]?.assets.product ? t("naplCart") : t("downloadCartHover")}>
                 <span>
                   <Button aria-label={isNaplExperience && !cartItems[0]?.assets.product ? t("naplCart") : t("download")} disabled={cartBusy || cartLoginBlocked || naplSubmitting || naplOptionsLoading} onClick={handleCartDownload}>
@@ -1693,7 +1696,7 @@ export default function ResultsPanel({
               getItemAriaLabel={(_, page) => `${t("pageHover")} ${page}`}
               sx={{
                 "& .MuiPagination-ul": { flexWrap: "nowrap" },
-                "& .MuiPaginationItem-root": { minWidth: 24, height: 28, mx: 0, px: 0.5 },
+                "& .MuiPaginationItem-root": { mx: 0, px: 0.5 },
               }}
             />
           </Box>
@@ -1712,7 +1715,7 @@ export default function ResultsPanel({
           </Box>}
           <Box sx={{ ml: "auto", mr: 1, display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
             <ButtonGroup size="small" variant="outlined" aria-label={`${t("zoomToResultExtents")}, ${t("exportResults")}, ${t("columns")}`}
-              sx={{ "& .MuiButtonGroup-grouped": { minWidth: 34, p: 0.5 } }}>
+              sx={{ "& .MuiButtonGroup-grouped": { minWidth: appDesign.controlSize, p: 0.5 } }}>
               <Tooltip title={t("zoomToResultExtents")}>
                 <span>
                   <Button aria-label={t("zoomToResultExtents")} disabled={results.length === 0} onClick={onZoomToResults}>
@@ -1750,7 +1753,7 @@ export default function ResultsPanel({
         <DialogPanelHeader id="napl-cart-dialog-heading">
           <Box component="span" id="napl-cart-dialog-title">{t("naplCart")}</Box>
           <IconButton aria-label={t("close")} disabled={naplSubmitting} onClick={() => setNaplDialogOpen(false)}
-            sx={{ color: "inherit", width: 44, height: 44, "&.Mui-disabled": { color: "rgba(255,255,255,0.5)" } }}>
+            sx={{ color: "inherit", width: 44, height: 44, "&.Mui-disabled": { color: alpha(theme.palette.primary.contrastText, 0.5) } }}>
             <CloseIcon />
           </IconButton>
         </DialogPanelHeader>
@@ -2045,16 +2048,14 @@ export default function ResultsPanel({
         const thumbUrl = buildThumbUrl(item);
         const isThumbnailActive = Boolean(activeThumbnails[item.id]);
         const thumbnailLabel = t(isThumbnailActive ? "hideMapHover" : "showMapHover");
+        const mapContainer = mapActionTarget.element.closest<HTMLElement>(".leaflet-container");
+        const tooltipSlotProps = mapContainer ? mapTooltipSlotProps(mapContainer) : undefined;
         return createPortal(
           <Box onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
-            sx={{
-              display: "flex", alignItems: "center", gap: 0.5,
-              "& .MuiIconButton-root": { bgcolor: "background.paper", boxShadow: 1, opacity: 0.9 },
-              "& .MuiIconButton-root:hover, & .MuiIconButton-root:focus-visible": { bgcolor: "background.paper", opacity: 1 },
-            }}>
-            {renderOrderActions(item, true)}
-            <Tooltip title={thumbnailLabel}>
+            sx={{ display: "flex", alignItems: "center" }}>
+            {renderOrderActions(item, true, tooltipSlotProps)}
+            <Tooltip title={thumbnailLabel} slotProps={tooltipSlotProps}>
               <span>
                 <IconButton size="small" disabled={!thumbUrl} color={isThumbnailActive ? "success" : "default"}
                   aria-label={thumbnailLabel} aria-pressed={isThumbnailActive}

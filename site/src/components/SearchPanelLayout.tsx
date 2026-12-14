@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Box } from '@mui/material';
 import { SearchPanelHeader } from './PanelHeader';
 import { panelFooterShadow } from '../utils/panelStyles';
+import { appDesign } from '../theme';
 
 interface SearchPanelLayoutProps {
   /** Closes the mobile drawer; when set, the mobile header is shown. */
@@ -16,7 +17,10 @@ interface SearchPanelLayoutProps {
 /** Shared shell for every experience's search panel: header, scroll area and footer. */
 export default function SearchPanelLayout({ onClose, compactMobileDrawer, footer, children }: SearchPanelLayoutProps) {
   return (
-    <Box id="search-panel" sx={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, position: 'relative' }} data-tour="collections">
+    <Box id="search-panel" sx={{
+      display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, position: 'relative',
+      '& .MuiTypography-body2': { fontSize: appDesign.interfaceText },
+    }} data-tour="collections">
       {onClose && <SearchPanelHeader onClose={onClose} compactMobileDrawer={compactMobileDrawer} />}
       {/* Own stacking context below the footer so the footer's shadow paints over scrolled content. */}
       <Box sx={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', position: 'relative', zIndex: 0 }}>

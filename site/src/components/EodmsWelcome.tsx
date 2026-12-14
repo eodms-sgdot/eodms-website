@@ -2,6 +2,7 @@ import { Box, Typography } from '@mui/material';
 import { useContext } from 'react';
 import { AppContext } from '../AppContext';
 import WelcomeHero from './WelcomeHero';
+import { appDesign } from '../theme';
 
 export default function EodmsWelcome() {
   const { t } = useContext(AppContext)!;
@@ -55,7 +56,7 @@ export default function EodmsWelcome() {
         </Box>
       }
     >
-      <Typography variant="body2" component="h1" sx={{ fontWeight: theme => theme.palette.mode === 'light' ? 400 : 700, lineHeight: 1.2 }}>
+      <Typography variant="body2" component="h1" sx={{ fontFamily: appDesign.headingFont, fontWeight: theme => theme.palette.mode === 'light' ? 400 : 700, lineHeight: 1.2 }}>
         {t('eodmsWelcomeTitle')}
       </Typography>
     </WelcomeHero>

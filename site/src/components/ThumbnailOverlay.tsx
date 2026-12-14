@@ -2,12 +2,12 @@ import { useContext, useMemo, useState } from 'react';
 import L, { type ImageOverlayOptions, type LatLng } from 'leaflet';
 import { useMap } from 'react-leaflet';
 import RotatedImageOverlay from 'react-leaflet-rotated-imageoverlay';
-import { IconButton } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
+import { IconButton, Tooltip } from '@mui/material';
 import RotateRightIcon from '@mui/icons-material/RotateRight';
 import { AppContext } from '../AppContext';
 import { rotatedThumbnailCorners } from '../utils/ThumbnailRotation';
 import MapActionChip, { type MapActionTargetChange } from './MapActionChip';
+import { mapTooltipSlotProps } from '../utils/MapTooltip';
 
 export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft, bottomLeft, topRight, rotations, options, focused, onMapActionTargetChange }: {
   id: string;
@@ -23,7 +23,6 @@ export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft
   onMapActionTargetChange?: MapActionTargetChange;
 }) {
   const map = useMap();
-  const theme = useTheme();
   const { t } = useContext(AppContext)!;
   const [turns, setTurns] = useState(() => rotations.get(id) ?? 0);
   const [rotatedTopLeft, rotatedBottomLeft, rotatedTopRight] = useMemo(() => {
@@ -32,15 +31,17 @@ export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft
       map.project(topLeft, zoom), map.project(bottomLeft, zoom), map.project(topRight, zoom), turns,
     ).map(point => map.unproject(L.point(point.x, point.y), zoom));
   }, [map, topLeft, bottomLeft, topRight, turns]);
-  const label = `${t('rotateMapThumbnail')}: ${itemLabel} (${turns * 90}°)`;
+  const tooltip = `${t('rotateMapThumbnail')} (${turns * 90}°)`;
+  const label = `${tooltip}: ${itemLabel}`;
 
   return <>
     <RotatedImageOverlay imgSrc={url} topleft={rotatedTopLeft} bottomleft={rotatedBottomLeft}
       topright={rotatedTopRight} options={options} />
-    {focused && <MapActionChip key={`${itemLabel}-${theme.palette.mode}-${theme.palette.primary.main}`} id={id} label={itemLabel} position={position} onTargetChange={onMapActionTargetChange}>
+    {focused && <MapActionChip id={id} position={position}
+      thumbnailCorners={[rotatedTopLeft, rotatedBottomLeft, rotatedTopRight]} onTargetChange={onMapActionTargetChange}>
+      <Tooltip title={tooltip} slotProps={mapTooltipSlotProps(map.getContainer())}>
       <IconButton
         size="small"
-        title={label}
         aria-label={label}
         onMouseDown={event => event.stopPropagation()}
         onTouchStart={event => event.stopPropagation()}
@@ -53,12 +54,11 @@ export default function ThumbnailOverlay({ id, itemLabel, position, url, topLeft
         }}
         sx={{
           width: 28, height: 28, pointerEvents: 'auto', color: turns ? 'error.main' : 'text.primary',
-          bgcolor: 'background.paper', opacity: 0.8, boxShadow: 1,
-          '&:hover, &:focus-visible': { bgcolor: 'background.paper', opacity: 1 },
         }}
       >
         <RotateRightIcon sx={{ fontSize: 18 }} />
       </IconButton>
+      </Tooltip>
     </MapActionChip>}
   </>;
 }

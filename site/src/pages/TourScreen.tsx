@@ -82,7 +82,7 @@ function WelcomeTourStep({
         justifyContent: 'center',
         alignItems: 'center',
         background: `linear-gradient(135deg, ${theme.palette.primary.main} 0%, ${theme.palette.primary.dark} 100%)`,
-        color: 'white',
+        color: 'primary.contrastText',
         position: 'relative',
         overflow: 'hidden',
       }}
@@ -196,8 +196,8 @@ function WelcomeTourStep({
               <Button
                 variant="outlined"
                 sx={{
-                  color: 'white',
-                  borderColor: 'white',
+                  color: 'primary.contrastText',
+                  borderColor: 'primary.contrastText',
                   px: 4,
                   py: 1.5,
                   fontSize: '1.1rem',
@@ -205,7 +205,7 @@ function WelcomeTourStep({
                   minWidth: '200px',
                   '&:hover': {
                     backgroundColor: 'rgba(255, 255, 255, 0.1)',
-                    borderColor: 'white',
+                    borderColor: 'primary.contrastText',
                   },
                 }}
                 endIcon={<SkipNextIcon />}

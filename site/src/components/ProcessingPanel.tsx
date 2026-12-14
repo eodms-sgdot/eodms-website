@@ -318,11 +318,7 @@ export default function ProcessingPanel({ open, onClose, onSubmitted, receipt, j
         </Box>
         </SearchSection>
         <SearchSection title={t('processingInputsHeading')} defaultOpen>
-          {candidates.length === 0 && <Alert severity="info" sx={{
-            px: 1, py: 0.5, fontSize: '0.7rem', lineHeight: 1.35,
-            '& .MuiAlert-message': { minWidth: 0, py: 0 },
-            '& .MuiAlert-icon': { fontSize: 18, mr: 0.75, py: 0 },
-          }}>
+          {candidates.length === 0 && <Alert severity="info">
             {t('processingSelectCandidate')}
           </Alert>}
           {inputCandidates.length > 0 && <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 1, p: 0, display: 'grid', gap: 1 }}>
@@ -470,7 +466,7 @@ export default function ProcessingPanel({ open, onClose, onSubmitted, receipt, j
                   </Tooltip>}
                 {job.status === 'successful' && httpAssets.length > 0 && <AssetDownloadButton assets={httpAssets} compact />}
               </Box>
-              <Link component="button" variant="caption" aria-expanded={expandedJob === job.jobID}
+              <Link component="button" variant="body2" aria-expanded={expandedJob === job.jobID}
                 aria-controls={expandedJob === job.jobID ? `processing-details-${job.jobID}` : undefined}
                 aria-label={`${t(expandedJob === job.jobID ? 'hideDetails' : 'showDetails')} - ${job.jobID}`}
                 sx={{ display: 'inline-flex', alignItems: 'center', flexShrink: 0, minHeight: 28 }} onClick={() => void inspectJob(job)}>
@@ -487,7 +483,7 @@ export default function ProcessingPanel({ open, onClose, onSubmitted, receipt, j
                 <Collapse in={expandedJob === job.jobID} unmountOnExit>
                   <Box id={`processing-details-${job.jobID}`}>
                     <DetailsList id={`processing-details-fields-${job.jobID}`} rows={getJobDetails(job)} />
-                    <Link component="button" variant="caption" aria-expanded={rawDetailsJob === job.jobID}
+                    <Link component="button" variant="body2" aria-expanded={rawDetailsJob === job.jobID}
                       onClick={() => setRawDetailsJob(current => current === job.jobID ? null : job.jobID)}
                       sx={{ mb: 1.5 }}>
                       {t(rawDetailsJob === job.jobID ? 'processingHideRawDetails' : 'processingShowRawDetails')}

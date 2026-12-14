@@ -10,7 +10,8 @@ const panelHeaderSx = {
   justifyContent: 'space-between',
   alignItems: 'center',
   bgcolor: 'primary.main',
-  color: 'white',
+  color: 'primary.contrastText',
+  '&& .Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.contrastText', outlineOffset: '-2px' },
 } as const;
 
 export function DialogPanelHeader({ children, id }: { children: ReactNode; id: string }) {
@@ -44,7 +45,7 @@ export function SearchPanelHeader({ onClose, compactMobileDrawer }: {
   return (
     <PanelHeader compactMobileDrawer={compactMobileDrawer}>
       <Typography variant="h6">{t('mobileSearchSummary')}</Typography>
-      <IconButton aria-label={t('closeSearchPanel')} onClick={onClose} size="small" sx={{ color: 'white' }}>
+      <IconButton aria-label={t('closeSearchPanel')} onClick={onClose} size="small" sx={{ color: 'inherit' }}>
         <CloseIcon />
       </IconButton>
     </PanelHeader>

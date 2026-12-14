@@ -2,6 +2,7 @@ import { useContext, useId, useState, type ReactNode } from 'react';
 import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Chip, Typography } from '@mui/material';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { AppContext } from '../AppContext';
+import { appDesign } from '../theme';
 
 export interface SearchSectionProps {
   title: string;
@@ -69,7 +70,7 @@ export default function SearchSection({
               textDecoration: 'underline',
               p: 0,
               minWidth: 0,
-              fontSize: '0.875rem'
+              fontSize: appDesign.interfaceText
             }}
           >
             {t('reset')}
