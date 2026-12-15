@@ -1281,6 +1281,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               endDate={searchDates.getSnapshot().end} setEndDate={value => updateSearchDate('end', value)}
               supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortStore={sortStore} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
               onMapControlHint={highlightMapControl}
+              aoiGeometry={aoiGeometry} aoiBbox={bbox} onClearAoi={() => replaceBboxAoi(null)}
               compactMobileDrawer={isMobile}
               onClose={isMobile ? () => showLeftPanel(false) : undefined}
             />

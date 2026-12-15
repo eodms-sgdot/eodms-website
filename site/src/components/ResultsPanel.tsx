@@ -1399,8 +1399,8 @@ export default function ResultsPanel({
   };
 
   const resultsFooter = (tableActive: boolean) => (totalDiscoveredPages > 1 || hasNext || results.length > 0) && (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 1, mb: 1, minWidth: 0 }}>
-      {(totalDiscoveredPages > 1 || hasNext) && <Box sx={{ display: "flex", justifyContent: "center", minWidth: 0 }}>
+    <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.5, mt: 1, mb: 1, minWidth: 0 }}>
+      {(totalDiscoveredPages > 1 || hasNext) && <Box sx={{ display: "flex", flex: "1 0 max-content", justifyContent: "center", minWidth: 0, maxWidth: "100%" }}>
         <Pagination
           count={totalDiscoveredPages}
           page={currentPage}
@@ -1417,7 +1417,7 @@ export default function ResultsPanel({
           sx={{ "& .MuiPagination-ul": { justifyContent: "center" } }}
         />
       </Box>}
-      <Box sx={{ mr: 1, display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
+      <Box sx={{ ml: "auto", mr: 1, display: "flex", flexShrink: 0, alignItems: "center" }}>
         <ButtonGroup size="small" variant="outlined" aria-label={`${t("exportResults")}, ${t("columns")}`}
           sx={{ "& .MuiButtonGroup-grouped": { minWidth: appDesign.controlSize, p: 0.5 } }}>
           <Tooltip title={`${t("exportResults")} (${loadedResults.length.toLocaleString()})`}>

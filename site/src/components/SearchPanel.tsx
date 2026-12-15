@@ -10,7 +10,8 @@ import SearchFilterSection from './SearchFilterSection';
 import SearchDateSection from './datepicker/SearchDateSection';
 import { SearchSortControl } from './SearchSortMenu';
 import SearchSection from './SearchSection';
-import SearchInstructions from './SearchInstructions';
+import SearchAreaSection from './SearchAreaSection';
+import type { AoiGeometry } from '../utils/GeoJsonAoi';
 import { getCollection, getCollections } from '../services/StacService';
 import { fields } from '../session';
 import SearchIcon from '@mui/icons-material/Search';
@@ -80,6 +81,9 @@ export interface SearchPanelProps {
   executeSearch: () => void;
   /** Highlight a map control referenced by the search instructions. */
   onMapControlHint: (control: 'location' | 'draw') => void;
+  aoiGeometry: AoiGeometry | null;
+  aoiBbox: string | null;
+  onClearAoi: () => void;
   compactMobileDrawer?: boolean;
   onClose?: () => void;
 }
@@ -93,7 +97,7 @@ export interface SearchPanelProps {
 export default function SearchPanel({ 
   stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, collectionStore, linkedCollectionId, setSelectedCollections, filterStore, setFilters, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose
+  supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose
 }: SearchPanelProps) {
   const selectedCollections = useSyncExternalStore(collectionStore.subscribe, collectionStore.getSnapshot, collectionStore.getSnapshot);
   const [collections, setCollections] = useState<STACCollection[]>([]);
@@ -381,6 +385,9 @@ export default function SearchPanel({
       setSortby={setSortby}
       executeSearch={executeSearch}
       onMapControlHint={onMapControlHint}
+      aoiGeometry={aoiGeometry}
+      aoiBbox={aoiBbox}
+      onClearAoi={onClearAoi}
       compactMobileDrawer={compactMobileDrawer}
       onClose={onClose}
     />;
@@ -404,7 +411,6 @@ export default function SearchPanel({
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}
       <Box sx={{ display: "flex", flexDirection: "column", px: 2, pt: 2, pb: 2 }}>
-        {!fixedCollectionId && <SearchInstructions experience="eodms" onMapControlHint={onMapControlHint} onClose={onClose} />}
         {collectionsError && onClose && !fixedCollectionId && <Alert severity="error" sx={{ mb: 1 }}>
           {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
         </Alert>}
@@ -424,6 +430,10 @@ export default function SearchPanel({
               onToggle={toggleCollection} renderCollections={renderCollectionRows} />
           )}
         </SearchSection>}
+          <Box sx={{ mt: 1 }}>
+            <SearchAreaSection geometry={aoiGeometry} bbox={aoiBbox} onClear={onClearAoi}
+              onMapControlHint={onMapControlHint} onClose={onClose} />
+          </Box>
           <Box sx={{ mt: 1 }}>
             <SearchDateSection
               selectedCollections={selectedCollections} customAndAnytimeOnly={showNaplCollectionToggle}

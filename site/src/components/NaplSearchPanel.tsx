@@ -1,5 +1,5 @@
 import { useContext } from 'react';
-import { Alert, Box, Button, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
+import { Alert, Box, Button, Link, ToggleButton, ToggleButtonGroup, Tooltip, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import { AppContext } from '../AppContext';
 import type { FilterValue, STACCollection } from '../types';
@@ -9,9 +9,11 @@ import NaplContactInfo from './NaplContactInfo';
 import SearchDateSection from './datepicker/SearchDateSection';
 import SearchFilterSection from './SearchFilterSection';
 import { SearchSortControl } from './SearchSortMenu';
-import SearchInstructions from './SearchInstructions';
+import SearchAreaSection from './SearchAreaSection';
+import type { AoiGeometry } from '../utils/GeoJsonAoi';
 import SearchPanelLayout from './SearchPanelLayout';
 import { appDesign } from '../theme';
+import { NAPL_HELP_VIDEOS_URL } from '../config/support.config';
 
 interface NaplSearchPanelProps {
   collectionId: string;
@@ -34,6 +36,9 @@ interface NaplSearchPanelProps {
   setSortby: (value: string) => void;
   executeSearch: () => void;
   onMapControlHint: (control: 'location' | 'draw') => void;
+  aoiGeometry: AoiGeometry | null;
+  aoiBbox: string | null;
+  onClearAoi: () => void;
   compactMobileDrawer?: boolean;
   onClose?: () => void;
 }
@@ -41,7 +46,7 @@ interface NaplSearchPanelProps {
 export default function NaplSearchPanel({
   collectionId, selectedCollections, loading, collectionsError, naplOpenData, onNaplOpenDataChange,
   filterStore, setFilters, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
-  setEndDate, supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, compactMobileDrawer, onClose,
+  setEndDate, supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose,
 }: NaplSearchPanelProps) {
   const { t } = useContext(AppContext)!;
   const canFilter = !loading && selectedCollections.length === 1 && selectedCollections[0].id === collectionId;
@@ -59,7 +64,13 @@ export default function NaplSearchPanel({
     >
       <NaplWelcome hideHero={Boolean(onClose)} />
       <Box sx={{ mx: 2, mt: 1.5 }}>
-        <SearchInstructions experience="napl" onMapControlHint={onMapControlHint} onClose={onClose} />
+        <Typography variant="body2">
+          {t('naplSearchInstructions').split('{videos}').map((part, index) => index === 0 ? part : (
+            <span key={index}><Link href={NAPL_HELP_VIDEOS_URL} target="_blank" rel="noopener noreferrer">
+              {t('naplSearchHelpVideosLink')}
+            </Link>{part}</span>
+          ))}
+        </Typography>
       </Box>
       {collectionsError && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>{collectionsError}</Alert>}
       <Box sx={{ px: 2, pt: 1 }}>
@@ -94,6 +105,8 @@ export default function NaplSearchPanel({
         )}
       </Box>
       <Box sx={{ px: 2, py: 1.5, display: 'flex', flexDirection: 'column', gap: 1 }}>
+        <Box><SearchAreaSection geometry={aoiGeometry} bbox={aoiBbox} onClear={onClearAoi}
+          onMapControlHint={onMapControlHint} onClose={onClose} /></Box>
         <Box><SearchDateSection customAndAnytimeOnly selectedCollections={selectedCollections}
           searchTemporal={searchTemporal} setSearchTemporal={setSearchTemporal}
           initialStartDate={startDate} onStartDateChange={setStartDate}

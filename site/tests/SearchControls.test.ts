@@ -21,6 +21,8 @@ let SearchPanel;
 let CollectionPicker;
 let EodmsWelcome;
 let SearchInstructions;
+let SearchAreaSection;
+let NaplSearchPanel;
 let AppContext;
 let translations;
 
@@ -39,6 +41,8 @@ before(async () => {
   ({ default: CollectionPicker } = await server.ssrLoadModule('/src/components/CollectionPicker.tsx'));
   ({ default: EodmsWelcome } = await server.ssrLoadModule('/src/components/EodmsWelcome.tsx'));
   ({ default: SearchInstructions } = await server.ssrLoadModule('/src/components/SearchInstructions.tsx'));
+  ({ default: SearchAreaSection } = await server.ssrLoadModule('/src/components/SearchAreaSection.tsx'));
+  ({ default: NaplSearchPanel } = await server.ssrLoadModule('/src/components/NaplSearchPanel.tsx'));
   ({ AppContext } = await server.ssrLoadModule('/src/AppContext.tsx'));
   ({ translations } = await server.ssrLoadModule('/src/i18n.ts'));
 });
@@ -97,20 +101,42 @@ test('collections use the picker without a view switcher', () => {
   assert.doesNotMatch(markup, /Collection list view|Collection picker/);
 });
 
-test('NAPL instructions link to help videos in both languages without replacing map controls', () => {
+test('area instructions and NAPL help link are available in both languages', () => {
   for (const [language, label, support] of [
     ['en', 'help videos', 'for support.'],
     ['fr', 'vidéos d’aide', 'pour obtenir de l’aide.'],
   ]) {
-    const markup = render(SearchInstructions, { experience: 'napl', onMapControlHint: () => {} }, language);
+    const markup = render(NaplSearchPanel, {
+      collectionId: 'NAPL', selectedCollections: [], loading: false, naplOpenData: false,
+      filterStore: createValueStore({}), setFilters: () => {}, clearFilters: () => {},
+      searchTemporal: '', setSearchTemporal: () => {}, startDate: '', setStartDate: () => {},
+      endDate: '', setEndDate: () => {}, supportsSorting: false,
+      sortStore: createValueStore('-datetime'), setSortby: () => {}, executeSearch: () => {},
+      onMapControlHint: () => {}, aoiGeometry: null, aoiBbox: null, onClearAoi: () => {},
+    }, language);
     assert.match(markup, /href="https:\/\/github\.com\/eodms-sgdot\/eodms-website\/wiki\/NAPL-Videos-%E2%80%90-Vid%C3%A9os-PNA"/);
     assert.ok(markup.includes(`>${label}</a>`));
     assert.ok(markup.includes(support));
-    assert.ok(markup.includes(translations[language].naplSearchLocationLink));
-    assert.ok(markup.includes(translations[language].naplSearchDrawLink));
+    const areaMarkup = render(SearchInstructions, { onMapControlHint: () => {} }, language);
+    assert.ok(areaMarkup.includes(translations[language].naplSearchLocationLink));
+    assert.ok(areaMarkup.includes(translations[language].naplSearchDrawLink));
     assert.ok(!markup.includes('{videos}'));
   }
-  assert.equal(render(SearchInstructions, { experience: 'eodms', onMapControlHint: () => {} }), '');
+});
+
+test('area section starts collapsed, counts geometry parts and hides guidance when populated', () => {
+  const props = { bbox: null, onClear: () => {}, onMapControlHint: () => {} };
+  const empty = render(SearchAreaSection, { ...props, geometry: null });
+  assert.match(empty, /aria-expanded="false"/);
+  assert.match(empty, /0 areas/);
+  assert.match(empty, /draw an area/);
+  const populated = render(SearchAreaSection, {
+    ...props, geometry: { type: 'MultiPoint', coordinates: [[-75, 45], [-76, 46]] },
+  });
+  assert.match(populated, /2 areas/);
+  assert.match(populated, /-75, 45, -75, 45/);
+  assert.doesNotMatch(populated, /draw an area/);
+  assert.match(render(SearchAreaSection, { ...props, geometry: null, bbox: '-75,45,-74,46' }, 'fr'), /1 zone/);
 });
 
 test('collapsed dates summarize relative, open and invalid criteria in both languages', () => {
@@ -139,7 +165,7 @@ test('sort accordion summarizes the selected option and offers all sort orders',
   ]) {
     const markup = render(SearchSortMenu, { sortby, setSortby: () => {} });
     assert.ok(markup.includes(label));
-    assert.ok(markup.includes('aria-label="Sort By"'));
+    assert.ok(markup.includes('aria-label="Sort"'));
     assert.ok(markup.includes('Oldest First'));
   }
   assert.match(render(SearchSortMenu, { sortby: '-datetime', setSortby: () => {}, disabled: true }), /disabled/);

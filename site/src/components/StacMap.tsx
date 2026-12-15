@@ -498,6 +498,10 @@ function DrawControl({ onOpenCoordinateEntry, coordinateEntryLabel, drawnItemsRe
       return;
     }
     layerGeometryRef.current = null;
+    if (!aoiBbox) {
+      drawnItems.clearLayers();
+      return;
+    }
     if (locationPoint && locationPoint.bbox.join(',') === aoiBbox) {
       const previousMarker = drawnItems.getLayers().find((layer): layer is L.Marker =>
         layer instanceof L.Marker && layer.options.icon === locationIcon);
