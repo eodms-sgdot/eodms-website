@@ -26,6 +26,7 @@ import { isCollectionSelected, refreshCollectionSelection, toggleCollectionSelec
 import { getEodmsCollectionDisplayName } from '../utils/CollectionDisplayName';
 import { groupEodmsCollections } from '../utils/CollectionGroups';
 import { appDesign } from '../theme';
+import CollectionPicker from './CollectionPicker';
 
 /**
  * Properties for the SearchPanel component.
@@ -249,7 +250,7 @@ export default function SearchPanel({
     </Box>
   );
 
-  const renderCollectionRow = (c: STACCollection, label: string, hideTags = false) => {
+  const renderCollectionRow = (c: STACCollection, label: string, onToggle: (collection: STACCollection) => void, hideTags = false) => {
     const isInfoOpen = collectionInfoId === c.id;
     const isSelected = isCollectionSelected(selectedCollections, c);
     const collectionName = getEodmsCollectionDisplayName(c);
@@ -272,7 +273,7 @@ export default function SearchPanel({
             id={checkboxId}
             size="small"
             checked={isSelected}
-            onChange={() => toggleCollection(c)}
+            onChange={() => onToggle(c)}
             slotProps={{ input: { 'aria-label': collectionName } }}
             sx={{ p: 0, width: 24, height: 24, mr: 0.5, flexShrink: 0 }}
           />
@@ -308,6 +309,55 @@ export default function SearchPanel({
       </Box>
     );
   };
+
+  const renderCollectionRows = (items: STACCollection[], onToggle: (collection: STACCollection) => void) => (
+    <FormGroup>
+      {groupEodmsCollections(items, getEodmsCollectionDisplayName).map(group => {
+        if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label, onToggle);
+        const members = group.items.map(item => item.collection);
+        const isOpen = openMissions[group.mission] ?? true;
+        const groupTags = [...new Set(members.flatMap(getCollectionTags))];
+        const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
+        return (
+          <Box key={`group:${group.mission}`} sx={{ width: '100%' }}>
+            <ButtonBase
+              aria-label={`${t(isOpen ? 'collapseCollectionGroup' : 'expandCollectionGroup')}: ${group.mission}`}
+              aria-expanded={isOpen}
+              aria-controls={itemsId}
+              onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
+              sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', minHeight: appDesign.controlSize + 4, px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', bgcolor: theme => alpha(theme.palette.text.primary, 0.045), '&:hover': { bgcolor: theme => alpha(theme.palette.text.primary, 0.09) } }}
+            >
+              <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
+              <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
+                <Typography component="span" variant="body2">
+                  {group.mission}
+                </Typography>
+                {renderTags(groupTags)}
+              </Box>
+            </ButtonBase>
+            <Collapse in={isOpen} id={itemsId}>
+              <Box sx={{
+                pl: 2.5,
+                position: 'relative',
+                '&::before': {
+                  content: '""',
+                  position: 'absolute',
+                  left: '16.5px',
+                  top: 0,
+                  bottom: 12,
+                  width: '1px',
+                  bgcolor: 'divider',
+                  pointerEvents: 'none',
+                },
+              }}>
+                {group.items.map(item => renderCollectionRow(item.collection, item.label, onToggle, groupTags.length === 1))}
+              </Box>
+            </Collapse>
+          </Box>
+        );
+      })}
+    </FormGroup>
+  );
 
   if (showNaplCollectionToggle && fixedCollectionId) {
     return <NaplSearchPanel
@@ -370,52 +420,8 @@ export default function SearchPanel({
           {loading ? (
             <CircularProgress size={24} sx={{ my: 2 }} />
           ) : (
-            <FormGroup>
-              {groupEodmsCollections(collections, getEodmsCollectionDisplayName).map(group => {
-                if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label);
-                const members = group.items.map(item => item.collection);
-                const isOpen = openMissions[group.mission] ?? true;
-                const groupTags = [...new Set(members.flatMap(getCollectionTags))];
-                const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
-                return (
-                  <Box key={`group:${group.mission}`} sx={{ width: '100%' }}>
-                    <ButtonBase
-                      aria-label={`${t(isOpen ? 'collapseCollectionGroup' : 'expandCollectionGroup')}: ${group.mission}`}
-                      aria-expanded={isOpen}
-                      aria-controls={itemsId}
-                      onClick={() => setOpenMissions(previous => ({ ...previous, [group.mission]: !isOpen }))}
-                      sx={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-start', width: '100%', minHeight: appDesign.controlSize + 4, px: 0.25, py: 0.25, borderLeft: '3px solid transparent', borderRadius: 1, textAlign: 'left', bgcolor: theme => alpha(theme.palette.text.primary, 0.045), '&:hover': { bgcolor: theme => alpha(theme.palette.text.primary, 0.09) } }}
-                    >
-                      <ExpandMoreIcon fontSize="small" sx={{ width: 24, height: 24, mr: 0.5, flexShrink: 0, transition: 'transform 150ms', transform: isOpen ? 'none' : 'rotate(-90deg)' }} />
-                      <Box component="span" sx={{ display: 'flex', flex: '1 1 auto', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, minWidth: 0, minHeight: 24 }}>
-                        <Typography component="span" variant="body2">
-                          {group.mission}
-                        </Typography>
-                        {renderTags(groupTags)}
-                      </Box>
-                    </ButtonBase>
-                    <Collapse in={isOpen} id={itemsId}>
-                      <Box sx={{
-                        pl: 2.5,
-                        position: 'relative',
-                        '&::before': {
-                          content: '""',
-                          position: 'absolute',
-                          left: '16.5px',
-                          top: 0,
-                          bottom: 12,
-                          width: '1px',
-                          bgcolor: 'divider',
-                          pointerEvents: 'none',
-                        },
-                      }}>
-                        {group.items.map(item => renderCollectionRow(item.collection, item.label, groupTags.length === 1))}
-                      </Box>
-                    </Collapse>
-                  </Box>
-                );
-              })}
-            </FormGroup>
+            <CollectionPicker collections={collections} selectedCollections={selectedCollections}
+              onToggle={toggleCollection} renderCollections={renderCollectionRows} />
           )}
         </SearchSection>}
           <Box sx={{ mt: 1 }}>

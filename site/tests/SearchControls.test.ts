@@ -18,6 +18,7 @@ let SearchSortControl;
 let SearchFilterSection;
 let CollectionTimelinePicker;
 let SearchPanel;
+let CollectionPicker;
 let EodmsWelcome;
 let SearchInstructions;
 let AppContext;
@@ -35,6 +36,7 @@ before(async () => {
   ({ default: SearchFilterSection } = await server.ssrLoadModule('/src/components/SearchFilterSection.tsx'));
   ({ default: CollectionTimelinePicker } = await server.ssrLoadModule('/src/components/datepicker/CollectionTimelinePicker.tsx'));
   ({ default: SearchPanel } = await server.ssrLoadModule('/src/components/SearchPanel.tsx'));
+  ({ default: CollectionPicker } = await server.ssrLoadModule('/src/components/CollectionPicker.tsx'));
   ({ default: EodmsWelcome } = await server.ssrLoadModule('/src/components/EodmsWelcome.tsx'));
   ({ default: SearchInstructions } = await server.ssrLoadModule('/src/components/SearchInstructions.tsx'));
   ({ AppContext } = await server.ssrLoadModule('/src/AppContext.tsx'));
@@ -63,6 +65,36 @@ const render = (component, props, language = 'en', filters = {}) => {
 test('welcome branding uses the updated tagline in both languages', () => {
   assert.match(render(EodmsWelcome, {}), /<h1[^>]*>EODMS \| Canada’s EO Always On<\/h1>/);
   assert.match(render(EodmsWelcome, {}, 'fr'), /<h1[^>]*>SGDOT \| L’observation de la Terre au Canada, toujours en action<\/h1>/);
+});
+
+test('collection picker summarizes selections and exposes their full names', () => {
+  const collections = [
+    { id: 'Radarsat2RawProducts', title: 'Raw', description: 'Raw radar data', links: [] },
+    { id: 'Radarsat2', title: 'Image', links: [] },
+    { id: 'rcm-ard', title: 'RCM CEOS-ARD', links: [] },
+    { id: 'NAPL', title: 'NAPL', links: [] },
+    { id: 'other', title: 'Unknown', links: [] },
+  ];
+  const props = { collections, selectedCollections: [collections[0], collections[1]], onToggle: () => {}, renderCollections: () => null };
+  const markup = render(CollectionPicker, props);
+  assert.match(markup, /aria-haspopup="dialog"/);
+  assert.match(markup, /aria-expanded="false"/);
+  assert.match(markup, /aria-label="Select collections \(2\)"/);
+  assert.match(markup, /RADARSAT-2 Raw, RADARSAT-2 Image Products/);
+  assert.doesNotMatch(markup, />\+1</);
+  assert.doesNotMatch(render(CollectionPicker, { ...props, selectedCollections: [] }), /aria-describedby=/);
+  assert.match(render(CollectionPicker, props, 'fr'), /RADARSAT-2 Raw, RADARSAT-2 Image Products/);
+});
+
+test('collections use the picker without a view switcher', () => {
+  const markup = render(SearchPanel, {
+    stacEndpoint: '/search', selectedCollections: [], setSelectedCollections: () => {},
+    searchTemporal: '', setSearchTemporal: () => {}, startDate: '', setStartDate: () => {},
+    endDate: '', setEndDate: () => {}, supportsSearch: true, supportsSorting: false,
+    setSortby: () => {}, executeSearch: () => {},
+  });
+  assert.match(markup, /aria-label="Select collections"[^>]*aria-haspopup="dialog"/);
+  assert.doesNotMatch(markup, /Collection list view|Collection picker/);
 });
 
 test('NAPL instructions link to help videos in both languages without replacing map controls', () => {

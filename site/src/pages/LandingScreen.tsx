@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect, useLayoutEffect, useEffectEvent, useRef, useCallback, useMemo } from 'react';
-import { Avatar, Box, Divider, Drawer, Fab, IconButton, AppBar, Toolbar, Button, Tooltip, Snackbar, Alert, Badge, Chip, Menu, MenuItem, ListItemIcon, ListItemText, Typography } from '@mui/material';
+import { Avatar, Box, Divider, Drawer, Fab, IconButton, AppBar, Toolbar, Button, Tooltip, Snackbar, Alert, Badge, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Link, Menu, MenuItem, ListItemIcon, ListItemText, Typography } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import PersonOutlineIcon from '@mui/icons-material/PersonOutlined';
@@ -63,6 +63,8 @@ import type { SearchDateStore } from '../utils/SearchDateStore';
 import { createValueStore, type ValueStore } from '../utils/ValueStore';
 import { appDesign } from '../theme';
 import type { Theme } from '@mui/material/styles';
+import { getSearchErrorDetails } from '../utils/HttpErrorDetails';
+import type { TranslationKey } from '../i18n';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -72,6 +74,11 @@ const PANEL_RESIZE_BREAKPOINT = DRAWER_WIDTH + MIN_RESULTS_WIDTH + MIN_MAP_WIDTH
 // Matches useIsMobile's default so the first render agrees with it.
 const MOBILE_BREAKPOINT = 1024;
 const MOBILE_QUERY = `(max-width: ${MOBILE_BREAKPOINT}px), (pointer: coarse) and (hover: none)`;
+
+const searchFetchError = (error: unknown, t: (key: TranslationKey) => string) => ({
+  message: t('errorFetch'),
+  details: getSearchErrorDetails(error),
+});
 
 const headerLinkSx = {
   minWidth: 0,
@@ -159,9 +166,10 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
 
   const [isSearching, setIsSearching] = useState(false);
   const [searchAnimation, setSearchAnimation] = useState(0);
-  const [searchError, setSearchError] = useState<string | null>(() =>
-    itemLink?.kind === 'invalid' ? t('itemLinkInvalid') : null,
+  const [searchError, setSearchError] = useState<{ message: string; details?: string } | null>(() =>
+    itemLink?.kind === 'invalid' ? { message: t('itemLinkInvalid') } : null,
   );
+  const [searchErrorDialog, setSearchErrorDialog] = useState<string | null>(null);
   const [aoiGeometry, setAoiGeometry] = useState<AoiGeometry | null>(null);
   const replaceBboxAoi = useCallback((value: string | null) => {
     setAoiGeometry(null);
@@ -506,8 +514,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         return;
       }
       handleSearchResult(result);
-    } catch {
-      if (requestId === searchRequestId.current) setSearchError(t('errorFetch'));
+    } catch (error) {
+      if (requestId === searchRequestId.current) setSearchError(searchFetchError(error, t));
     }
   };
 
@@ -522,8 +530,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       const result = await searchService.previousPage(headers);
       if (requestId !== searchRequestId.current) return;
       handleSearchResult(result);
-    } catch {
-      if (requestId === searchRequestId.current) setSearchError(t('errorFetch'));
+    } catch (error) {
+      if (requestId === searchRequestId.current) setSearchError(searchFetchError(error, t));
     }
   };
 
@@ -538,8 +546,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       const result = await searchService.goToPage(page, headers);
       if (requestId !== searchRequestId.current) return;
       handleSearchResult(result);
-    } catch {
-      if (requestId === searchRequestId.current) setSearchError(t('errorFetch'));
+    } catch (error) {
+      if (requestId === searchRequestId.current) setSearchError(searchFetchError(error, t));
     }
   };
 
@@ -775,7 +783,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       const prepared = await prepareSearch(searchBbox, searchGeometry, overrideCollections, overrideTemporal);
       if (requestId !== searchRequestId.current) return;
       if (!prepared) {
-        setSearchError(t('errorSelectCollection'));
+        setSearchError({ message: t('errorSelectCollection') });
         return;
       }
       const { params, geometryValidityCollectionIds } = prepared;
@@ -790,7 +798,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     } catch (e) {
       if (requestId !== searchRequestId.current) return;
       if (axios.isCancel(e)) return;
-      setSearchError(e instanceof DateSearchError || e instanceof AoiImportError || e instanceof NumericRangeError ? t(e.translationKey) : t('errorFetch'));
+      setSearchError(e instanceof DateSearchError || e instanceof AoiImportError || e instanceof NumericRangeError
+        ? { message: t(e.translationKey) } : searchFetchError(e, t));
       setSearchResults([]);
     } finally {
       if (requestId === searchRequestId.current) setIsSearching(false);
@@ -817,7 +826,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         targetCollection = await getCollection(stacEndpoint, collection, token);
       } catch (error) {
         if (axios.isAxiosError(error) && error.response?.status === 404) {
-          if (requestId === searchRequestId.current) setSearchError(t('itemLinkCollectionNotFound'));
+          if (requestId === searchRequestId.current) setSearchError({ message: t('itemLinkCollectionNotFound') });
           return;
         }
         throw error;
@@ -832,7 +841,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     } catch (error) {
       if (requestId !== searchRequestId.current || axios.isCancel(error)) return;
       setSearchError(axios.isAxiosError(error) && error.response?.status === 404
-        ? t('itemLinkNotFound') : t('errorFetch'));
+        ? { message: t('itemLinkNotFound') } : searchFetchError(error, t));
     } finally {
       if (requestId === searchRequestId.current) setIsSearching(false);
     }
@@ -872,7 +881,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
           console.error(`Failed to fetch collection "${collectionId}":`, error);
           console.warn(`Tour demo search failed: Collection "${collectionId}" not found. Available: ${allCollections.map(c => c.id).join(', ')}`);
           searchStateDirty.current = true;
-          setSearchError(t('errorFetch'));
+          setSearchError(searchFetchError(error, t));
           return;
         }
       }
@@ -892,7 +901,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     } catch (error) {
       console.error('Tour demo search failed:', error);
       searchStateDirty.current = true;
-      setSearchError(t('errorFetch'));
+      setSearchError(searchFetchError(error, t));
     }
   }, [allCollections, aoiGeometry, authToken, stacEndpoint, t, getValidAuthToken]);
 
@@ -1392,7 +1401,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: MOBILE_DRAWER_SHADOW },
           } : { width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
             <ResultsPanel 
-              results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => showRightPanel(false)} onZoom={handleZoom} onZoomToResults={handleZoomToResults}
+              results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => showRightPanel(false)} onZoom={handleZoom}
               compactMobileDrawer={isMobile}
               onProcessCart={() => { setOpenBlind('processing'); setIsAuthOpen(false); }}
               isSearching={isSearching} selectedFootprints={selectedFootprints}
@@ -1487,9 +1496,24 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         </Box>
       </LoadingMask>
 
-      <Snackbar open={!!searchError} autoHideDuration={5000} onClose={() => setSearchError(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-        <Alert onClose={() => setSearchError(null)} severity="error" sx={{ width: '100%' }}>{searchError}</Alert>
+      <Snackbar open={!!searchError} autoHideDuration={searchError?.details ? null : 5000}
+        onClose={(_, reason) => { if (reason !== 'clickaway' || !searchError?.details) setSearchError(null); }}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+        <Alert onClose={() => setSearchError(null)} severity="error" sx={{ width: '100%' }}>
+          {searchError?.message}
+          {searchError?.details && <> (<Link component="button" type="button" color="inherit" underline="always"
+            aria-label={t('searchErrorDetails')} onClick={() => setSearchErrorDialog(searchError.details ?? null)}>
+            {t('searchErrorLink')}
+          </Link>)</>}
+        </Alert>
       </Snackbar>
+      <Dialog open={searchErrorDialog !== null} onClose={() => setSearchErrorDialog(null)} aria-labelledby="search-error-dialog-title" maxWidth="sm" fullWidth>
+        <DialogTitle id="search-error-dialog-title">{t('searchErrorDetails')}</DialogTitle>
+        <DialogContent dividers>
+          <Typography component="pre" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontFamily: 'monospace' }}>{searchErrorDialog}</Typography>
+        </DialogContent>
+        <DialogActions><Button onClick={() => setSearchErrorDialog(null)}>{t('close')}</Button></DialogActions>
+      </Dialog>
       <Snackbar open={submissionToastOpen && processingReceipt?.username === username} autoHideDuration={15000}
         onClose={(_, reason) => { if (reason !== 'clickaway') setSubmissionToastOpen(false); }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}>

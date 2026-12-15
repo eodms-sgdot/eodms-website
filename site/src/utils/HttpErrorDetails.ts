@@ -65,3 +65,8 @@ export function getAxiosErrorDetails(error: unknown): string | undefined {
     failure: response ? undefined : [error.code, error.message].filter(Boolean).join(': '),
   });
 }
+
+export function getSearchErrorDetails(error: unknown): string {
+  return getAxiosErrorDetails(error)
+    ?? (error instanceof Error ? `${error.name}: ${error.message}` : String(error));
+}

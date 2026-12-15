@@ -16,6 +16,16 @@ export interface SearchSectionProps {
   children: ReactNode;
 }
 
+export function SearchSectionDetailSummary({ children, id }: { children: ReactNode; id?: string }) {
+  return (
+    <Box id={id} sx={{ px: 2, py: 1, bgcolor: 'background.paper', borderTop: '1px solid', borderColor: 'divider' }}>
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
+        {children}
+      </Typography>
+    </Box>
+  );
+}
+
 export default function SearchSection({
   title,
   badge,
@@ -50,11 +60,7 @@ export default function SearchSection({
           </Box>
         </AccordionSummary>
         {!expanded && detailSummary && (
-          <Box sx={{ px: 2, py: 1, bgcolor: 'background.paper', borderTop: '1px solid', borderColor: 'divider' }}>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
-              {detailSummary}
-            </Typography>
-          </Box>
+          <SearchSectionDetailSummary>{detailSummary}</SearchSectionDetailSummary>
         )}
       </Box>
       <AccordionDetails sx={{ pt: 0, px: 1, pb: 1 }}>

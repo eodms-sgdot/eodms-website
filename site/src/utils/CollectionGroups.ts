@@ -1,4 +1,5 @@
 import type { STACCollection } from '../types';
+import { getCollectionTags } from './CollectionTags.ts';
 
 // Missions whose display names are "<mission> <product>" or "<mission>, <product>".
 const MISSIONS = ['RADARSAT-1', 'RADARSAT-2', 'RCM'];
@@ -39,6 +40,32 @@ export function groupEodmsCollections(collections: STACCollection[], getDisplayN
   return [...groups.values()].map(group => group.items.length === 1
     ? { ...group, items: [{ ...group.items[0], label: getDisplayName(group.items[0].collection) }] }
     : { ...group, items: [...group.items].sort((a, b) => productRank(a.label) - productRank(b.label)) });
+}
+
+export type CollectionCategory = 'sar' | 'optical' | 'aerial' | 'other';
+
+export function groupCollectionsByCategory(
+  collections: STACCollection[],
+  getDisplayName: (collection: STACCollection) => string,
+): Record<CollectionCategory, CollectionGroup[]> {
+  const categories: Record<CollectionCategory, STACCollection[]> = { sar: [], optical: [], aerial: [], other: [] };
+  for (const collection of collections) {
+    const tags = getCollectionTags(collection);
+    const name = getDisplayName(collection);
+    const category: CollectionCategory = tags.includes('aerial') || /^NAPL$/i.test(collection.id)
+      ? 'aerial'
+      : tags.includes('sar') || /^(?:RADARSAT[-\s]*[12]|RCM)(?:[\s,]|$)/i.test(name)
+        || /^(?:r[12]-ard|rcm(?:imageproducts|[-_]))/i.test(collection.id)
+        ? 'sar'
+        : tags.includes('optical') ? 'optical' : 'other';
+    categories[category].push(collection);
+  }
+  return {
+    sar: groupEodmsCollections(categories.sar, getDisplayName),
+    optical: groupEodmsCollections(categories.optical, getDisplayName),
+    aerial: groupEodmsCollections(categories.aerial, getDisplayName),
+    other: groupEodmsCollections(categories.other, getDisplayName),
+  };
 }
 
 // Processing-level order within a mission; other products follow in their original order.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { groupEodmsCollections } from '../src/utils/CollectionGroups.ts';
+import { groupCollectionsByCategory, groupEodmsCollections } from '../src/utils/CollectionGroups.ts';
 import { getEodmsCollectionDisplayName } from '../src/utils/CollectionDisplayName.ts';
 import type { STACCollection } from '../src/types.ts';
 
@@ -23,4 +23,26 @@ test('groups collections by mission with product labels, keeping single-collecti
     ['RADARSAT-2', ['RADARSAT-2 Raw']],
     ['RCM', ['Image Products', 'CEOS-ARD']],
   ]);
+});
+
+test('compact categories preserve every collection and group RADARSAT products', () => {
+  const collections = [
+    collection('Radarsat2RawProducts', 'Raw'),
+    collection('Radarsat2', 'Image'),
+    collection('Radarsat-2_Tropical_Forest_Products', 'Forest'),
+    collection('NAPL', 'NAPL'),
+    { ...collection('air', 'Air photos'), keywords: ['aerial'] },
+    { ...collection('optical', 'Optical'), keywords: ['optical'] },
+    { ...collection('radar', 'Mixed'), keywords: ['SAR', 'optical'] },
+    collection('unknown', 'Unknown'),
+  ];
+  const groups = groupCollectionsByCategory(collections, getEodmsCollectionDisplayName);
+  assert.deepEqual(groups.sar.map(group => [group.mission, group.items.map(item => item.label)]), [
+    ['RADARSAT-2', ['Raw', 'Image Products', 'Tropical Forest']],
+    ['Mixed', ['Mixed']],
+  ]);
+  assert.deepEqual(groups.optical.flatMap(group => group.items.map(item => item.collection.id)), ['optical']);
+  assert.deepEqual(groups.aerial.flatMap(group => group.items.map(item => item.collection.id)), ['NAPL', 'air']);
+  assert.deepEqual(groups.other.flatMap(group => group.items.map(item => item.collection.id)), ['unknown']);
+  assert.equal(Object.values(groups).flatMap(category => category.flatMap(group => group.items)).length, collections.length);
 });

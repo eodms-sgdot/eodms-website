@@ -5,6 +5,7 @@ import L, { LatLng, type LeafletEvent } from 'leaflet';
 import 'proj4leaflet';
 import { Alert, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, GlobalStyles, TextField, ToggleButton, ToggleButtonGroup, Tooltip } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
+import ZoomOutMapIcon from '@mui/icons-material/ZoomOutMap';
 import { bboxClip, pointOnFeature, polygon } from '@turf/turf';
 import { coordEach } from '@turf/meta';
 import { AppContext } from '../AppContext';
@@ -1469,6 +1470,12 @@ function ProjectedStacMap({ onLocationSelected, zoomBounds, onZoomToResults, sea
             '& .MuiToggleButton-root.Mui-selected': { color: 'primary.main', bgcolor: 'action.selected' },
           }}
         >
+          <Tooltip title={t('zoomToResultExtents')}>
+            <ToggleButton value="zoom" aria-label={t('zoomToResultExtents')} aria-pressed={undefined}
+              onClick={event => { event.preventDefault(); onZoomToResults(); }}>
+              <ZoomOutMapIcon fontSize="small" />
+            </ToggleButton>
+          </Tooltip>
           <Tooltip describeChild title={t('resultPointsTooltip').replace('{count}', String(DENSE_FOOTPRINT_THRESHOLD))}>
             <ToggleButton value="points" aria-label={t('resultPoints')}>{t('resultPoints')}</ToggleButton>
           </Tooltip>

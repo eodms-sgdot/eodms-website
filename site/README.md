@@ -94,6 +94,14 @@ The NAPL experience is served from `napl-pna.html`; the normal app remains at
 assets in `dist`, so deployments can continue publishing the build output as a
 single unit. The NAPL page uses the same app bundle and deployment configuration.
 
+The Collections section has a searchable picker that groups its checkbox list by
+sensor type and shows all selected collection names. Reopen it to select or deselect more.
+Collections without a recognized type appear under Other.
+
+When a search request fails, its error notification includes a link to the
+underlying HTTP or network error details. The notification stays visible until
+dismissed so the details can be opened.
+
 Signed-in EODMS users can track prepared downloads in the Downloads panel.
 For results with multiple public assets, the download menu can save all listed
 files to a chosen folder in browsers supporting the File System Access API.
@@ -190,6 +198,12 @@ stale markers behind.
 
 In the results table, the selection and thumbnail controls remain visible while
 scrolling horizontally. Other columns continue to scroll normally.
+The expand button beside the results view selector opens a larger, scrollable
+table dialog with the same selection, columns, sorting, and pagination controls.
+Close the dialog to return to the map and the previous results view.
+Pagination shows discovered pages; the next arrow loads further pages when available.
+Use the zoom button beside the map's Points and Footprints controls to fit the
+current page of results on the map.
 
 The EODMS search panel has collapsible collections (expanded by default) and dates, with the selected
 criteria summarized when closed. The sort icon beside Search indicates whether

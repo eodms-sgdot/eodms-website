@@ -24,6 +24,7 @@ import {
   TableRow,
   TableSortLabel,
   Pagination,
+  PaginationItem,
   Menu,
   MenuItem,
   ListItemText,
@@ -43,14 +44,11 @@ import type { TooltipProps } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import { keyframes } from "@emotion/react";
 import CloseIcon from "@mui/icons-material/Close";
-import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
 import type { STACCollection, STACItem } from "../types";
 import { isProcessingItem } from "../utils/ProcessingCollection";
 import { AppContext } from "../AppContext";
 import PanelHeader, { DialogPanelHeader } from "./PanelHeader";
 import { appDesign, getHighlightColor } from "../theme";
-import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
-import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DownloadIcon from "@mui/icons-material/Download";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import LuggageIcon from "@mui/icons-material/Luggage";
@@ -62,6 +60,7 @@ import DownloadDoneIcon from "@mui/icons-material/DownloadDone";
 import ReplayIcon from "@mui/icons-material/Replay";
 import ViewAgendaIcon from "@mui/icons-material/ViewAgenda";
 import TableRowsIcon from "@mui/icons-material/TableRows";
+import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import ImageIcon from "@mui/icons-material/Image";
 import ViewColumnIcon from "@mui/icons-material/ViewColumn";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
@@ -215,8 +214,6 @@ interface ResultsPanelProps {
   onClose: () => void;
   /** Callback fired to zoom the map to a specific item's bounds */
   onZoom: (item: STACItem) => void;
-  /** Callback fired to zoom the map to all results on the current page */
-  onZoomToResults: () => void;
   onProcessCart: () => void;
   /** Boolean indicating if a network request is currently active */
   isSearching: boolean;
@@ -284,7 +281,6 @@ export default function ResultsPanel({
   compactMobileDrawer = false,
   onClose,
   onZoom,
-  onZoomToResults,
   onProcessCart,
   isSearching,
   selectedFootprints,
@@ -314,6 +310,7 @@ export default function ResultsPanel({
   const [sourceCopyNotice, setSourceCopyNotice] = useState<"success" | "error" | null>(null);
   const [view, setView] = useState<ResultsView>(() =>
     localStorage.getItem(VIEW_STORAGE_KEY) === "table" ? "table" : "cards");
+  const [tableDialogOpen, setTableDialogOpen] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: null, dir: "asc" });
   const [columnPrefs, setColumnPrefs] = useState<string[] | null>(loadColumnPrefs);
   const [columnMenuEl, setColumnMenuEl] = useState<HTMLElement | null>(null);
@@ -792,7 +789,7 @@ export default function ResultsPanel({
       if (element)
         element.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-  }, [focusedItem, view, open]);
+  }, [focusedItem, view, open, tableDialogOpen]);
 
   const changeView = (next: ResultsView | null) => {
     if (!next) return;
@@ -1401,6 +1398,59 @@ export default function ResultsPanel({
     );
   };
 
+  const resultsFooter = (tableActive: boolean) => (totalDiscoveredPages > 1 || hasNext || results.length > 0) && (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5, mt: 1, mb: 1, minWidth: 0 }}>
+      {(totalDiscoveredPages > 1 || hasNext) && <Box sx={{ display: "flex", justifyContent: "center", minWidth: 0 }}>
+        <Pagination
+          count={totalDiscoveredPages}
+          page={currentPage}
+          siblingCount={0}
+          boundaryCount={1}
+          onChange={(_, page) => onGoToPage(page)}
+          size="small"
+          color="primary"
+          getItemAriaLabel={(type, page) => type === "previous" ? t("previousHover")
+            : type === "next" ? t("nextHover") : `${t("pageHover")} ${page}`}
+          renderItem={item => <PaginationItem {...item}
+            {...(item.type === "previous" && { disabled: !hasPrevious, onClick: onPreviousPage })}
+            {...(item.type === "next" && { disabled: !hasNext, onClick: onNextPage })} />}
+          sx={{ "& .MuiPagination-ul": { justifyContent: "center" } }}
+        />
+      </Box>}
+      <Box sx={{ mr: 1, display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
+        <ButtonGroup size="small" variant="outlined" aria-label={`${t("exportResults")}, ${t("columns")}`}
+          sx={{ "& .MuiButtonGroup-grouped": { minWidth: appDesign.controlSize, p: 0.5 } }}>
+          <Tooltip title={`${t("exportResults")} (${loadedResults.length.toLocaleString()})`}>
+            <span>
+              <Button aria-label={`${t("exportResults")} (${loadedResults.length.toLocaleString()})`}
+                disabled={isSearching || loadedResults.length === 0} onClick={event => setExportMenuEl(event.currentTarget)}
+                aria-haspopup="menu" aria-expanded={!!exportMenuEl}>
+                <Badge badgeContent={loadedResults.length.toLocaleString()} max={Number.MAX_SAFE_INTEGER} color="secondary"
+                  sx={{ mr: loadedResults.length >= 1000 ? 1.5 : 0.5, "& .MuiBadge-badge": { fontSize: 10, height: 16, minWidth: 16, px: 0.5 } }}>
+                  <DownloadIcon fontSize="small" />
+                </Badge>
+              </Button>
+            </span>
+          </Tooltip>
+          {tableActive && !isSearching && results.length > 0 && (
+            <Tooltip title={t("columns")}>
+              <Button aria-label={t("columns")} aria-haspopup="menu" aria-expanded={!!columnMenuEl}
+                onClick={event => setColumnMenuEl(event.currentTarget)}>
+                <ViewColumnIcon fontSize="small" />
+              </Button>
+            </Tooltip>
+          )}
+        </ButtonGroup>
+      </Box>
+    </Box>
+  );
+
+  const closeTableDialog = () => {
+    setColumnMenuEl(null);
+    setExportMenuEl(null);
+    setTableDialogOpen(false);
+  };
+
   return (
     <Box id="results-panel" sx={{
       height: "100%", display: "flex", flexDirection: "column",
@@ -1447,6 +1497,12 @@ export default function ResultsPanel({
             </ToggleButton>
             <ToggleButton value="table" aria-label={t("tableView")}>
               <Tooltip title={t("tableView")}><TableRowsIcon fontSize="small" /></Tooltip>
+            </ToggleButton>
+            <ToggleButton value="expand" aria-label={t("expandResultsTable")} aria-pressed={undefined}
+              disabled={isSearching || results.length === 0}
+              onClick={event => { event.preventDefault(); setTableDialogOpen(true); }}
+              sx={{ "&.Mui-disabled": { color: "inherit", opacity: 0.45 } }}>
+              <Tooltip title={t("expandResultsTable")}><OpenInFullIcon fontSize="small" /></Tooltip>
             </ToggleButton>
           </ToggleButtonGroup>
           <IconButton aria-label={t("close")} onClick={onClose} size="small" sx={{ color: "inherit" }}>
@@ -1525,7 +1581,7 @@ export default function ResultsPanel({
         p: view === "table" && !isSearching && results.length > 0 ? 0 : 1, overflowY: "auto", flexGrow: 1,
         ...(compactMobileDrawer && { "@media (max-height: 500px)": { overflowY: "visible", flexGrow: 0 } }),
       }}>
-        {isSearching ? (
+        {tableDialogOpen ? null : isSearching ? (
           Array.from(new Array(5)).map((_, i) => (
             <Card
               key={i}
@@ -1657,96 +1713,33 @@ export default function ResultsPanel({
         )}
       </Box>
 
-      {(totalDiscoveredPages > 1 || hasNext || results.length > 0) && (
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            gap: 0.5,
-            mt: 1,
-            mb: 1,
-            flexWrap: "nowrap",
-            minWidth: 0,
-          }}
-        >
-          {(totalDiscoveredPages > 1 || hasNext) && <Box sx={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 0.25, flex: "1 1 0", minWidth: 0, flexWrap: "nowrap" }}>
-          <Tooltip title={t("previousHover")}>
-            <IconButton
-              size="small"
-              aria-label={t("previousHover")}
-              onClick={onPreviousPage}
-              disabled={!hasPrevious}
-              sx={{ flexShrink: 0 }}
-            >
-              <ChevronLeftIcon />
-            </IconButton>
-          </Tooltip>
+      {!tableDialogOpen && resultsFooter(view === "table")}
 
-          <Box sx={{ minWidth: 0, overflowX: "auto", overflowY: "hidden", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}>
-            <Pagination
-              count={totalDiscoveredPages}
-              page={currentPage}
-              onChange={(_, page) => onGoToPage(page)}
-              size="small"
-              color="primary"
-              siblingCount={0}
-              boundaryCount={1}
-              hidePrevButton
-              hideNextButton
-              getItemAriaLabel={(_, page) => `${t("pageHover")} ${page}`}
-              sx={{
-                "& .MuiPagination-ul": { flexWrap: "nowrap" },
-                "& .MuiPaginationItem-root": { mx: 0, px: 0.5 },
-              }}
-            />
-          </Box>
-
-          {hasNext && currentPage === totalDiscoveredPages && (
-            <Typography variant="body2" sx={{ alignSelf: "center", flexShrink: 0 }}>
-              ...
-            </Typography>
-          )}
-
-          <Tooltip title={t("nextHover")}>
-            <IconButton size="small" aria-label={t("nextHover")} onClick={onNextPage} disabled={!hasNext} sx={{ flexShrink: 0 }}>
-              <ChevronRightIcon />
-            </IconButton>
-          </Tooltip>
-          </Box>}
-          <Box sx={{ ml: "auto", mr: 1, display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
-            <ButtonGroup size="small" variant="outlined" aria-label={`${t("zoomToResultExtents")}, ${t("exportResults")}, ${t("columns")}`}
-              sx={{ "& .MuiButtonGroup-grouped": { minWidth: appDesign.controlSize, p: 0.5 } }}>
-              <Tooltip title={t("zoomToResultExtents")}>
-                <span>
-                  <Button aria-label={t("zoomToResultExtents")} disabled={results.length === 0} onClick={onZoomToResults}>
-                    <ZoomOutMapIcon fontSize="small" />
-                  </Button>
-                </span>
-              </Tooltip>
-              <Tooltip title={`${t("exportResults")} (${loadedResults.length.toLocaleString()})`}>
-                <span>
-                  <Button aria-label={`${t("exportResults")} (${loadedResults.length.toLocaleString()})`}
-                    disabled={isSearching || loadedResults.length === 0} onClick={event => setExportMenuEl(event.currentTarget)}
-                    aria-haspopup="menu" aria-expanded={!!exportMenuEl}>
-                    <Badge badgeContent={loadedResults.length.toLocaleString()} max={Number.MAX_SAFE_INTEGER} color="secondary"
-                      sx={{ mr: loadedResults.length >= 1000 ? 1.5 : 0.5, "& .MuiBadge-badge": { fontSize: 10, height: 16, minWidth: 16, px: 0.5 } }}>
-                      <DownloadIcon fontSize="small" />
-                    </Badge>
-                  </Button>
-                </span>
-              </Tooltip>
-              {view === "table" && !isSearching && results.length > 0 && (
-                <Tooltip title={t("columns")}>
-                  <Button aria-label={t("columns")} aria-haspopup="menu" aria-expanded={!!columnMenuEl}
-                    onClick={event => setColumnMenuEl(event.currentTarget)}>
-                    <ViewColumnIcon fontSize="small" />
-                  </Button>
-                </Tooltip>
-              )}
-            </ButtonGroup>
-          </Box>
-        </Box>
-      )}
+      <Dialog
+        open={tableDialogOpen}
+        onClose={closeTableDialog}
+        fullScreen={compactMobileDrawer}
+        maxWidth={false}
+        aria-labelledby="results-table-dialog-title"
+        slotProps={{ paper: { sx: compactMobileDrawer ? undefined : {
+          width: "calc(100% - 32px)", height: "calc(100% - 32px)", maxHeight: "calc(100% - 32px)", m: 2,
+        } } }}
+      >
+        <DialogPanelHeader id="results-table-dialog-header">
+          <Box component="span" id="results-table-dialog-title">{t("expandedResultsTable")}</Box>
+          <IconButton aria-label={t("close")} onClick={closeTableDialog}
+            sx={{ color: "inherit", width: 44, height: 44 }}>
+            <CloseIcon />
+          </IconButton>
+        </DialogPanelHeader>
+        <DialogContent dividers role="region" aria-label={t("expandedResultsTable")} tabIndex={0}
+          sx={{ p: 0, minHeight: 0, overflow: "auto" }}>
+          {tableDialogOpen && (isSearching ? <Box sx={{ p: 2 }}><CircularProgress /></Box>
+            : results.length === 0 ? <Typography sx={{ p: 2 }}>{t("noResults")}</Typography>
+              : renderTable())}
+        </DialogContent>
+        {tableDialogOpen && resultsFooter(true)}
+      </Dialog>
 
       <Dialog open={naplDialogOpen} onClose={() => !naplSubmitting && setNaplDialogOpen(false)} maxWidth="md" fullWidth aria-labelledby="napl-cart-dialog-title"
         slotProps={{ paper: { sx: { maxWidth: 640 } } }}>
