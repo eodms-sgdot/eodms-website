@@ -1,5 +1,6 @@
 import { Box, Link, Typography } from "@mui/material";
 import { AppContext } from "../AppContext";
+import { NAPL_PRICE_LIST_URL } from "../config/support.config";
 import { useContext } from "react";
 
 export default function NaplContactInfo() {
@@ -21,8 +22,7 @@ export default function NaplContactInfo() {
           : "https://natural-resources.canada.ca/maps-tools-publications/satellite-elevation-air-photos/air-photos-library/national-air-photo-library"}
           target="_blank" rel="noopener noreferrer">{t("naplLearnMore")}</Link>
         {" / "}
-        <Link href="https://www.eodms-sgdot.nrcan-rncan.gc.ca/napl_price_list_bilingue_2025.pdf"
-          target="_blank" rel="noopener noreferrer">{t("naplPriceList")}</Link>
+        <Link href={NAPL_PRICE_LIST_URL} target="_blank" rel="noopener noreferrer">{t("naplPriceList")}</Link>
       </Typography>
     </Box>
   );

@@ -77,6 +77,7 @@ import { getNaplCartCounts, getNaplCartItemLabel, getNaplItemLabel, loadNaplCart
 import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 import { getNaplMetadataLabel } from "../utils/QueryableFilterUtils";
 import { getThumbnailUrl } from "../utils/ItemLink";
+import { NAPL_PRICE_LIST_URL } from "../config/support.config";
 
 const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
 
@@ -118,6 +119,32 @@ function NaplCartThumbnail({ url, unavailable }: { url?: string; unavailable: st
     <Typography variant="caption" color="text.secondary" component="p" sx={{ maxWidth: { xs: 90, sm: 160 }, flexShrink: 0 }}>
       {unavailable}
     </Typography>
+  );
+}
+
+function NaplCartComment({ initialValue, maxLength, label, placeholder, disabled, onChange, onBlur }: {
+  initialValue: string;
+  maxLength: number;
+  label: string;
+  placeholder: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  onBlur: () => void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  return (
+    <TextField
+      fullWidth multiline rows={2} size="small"
+      label={label} placeholder={placeholder} value={value}
+      onChange={event => {
+        const nextValue = event.target.value.substring(0, maxLength);
+        setValue(nextValue);
+        onChange(nextValue);
+      }}
+      onBlur={onBlur}
+      disabled={disabled}
+      helperText={`${value.length}/${maxLength}`}
+    />
   );
 }
 
@@ -393,7 +420,7 @@ export default function ResultsPanel({
   const [naplDialogOpen, setNaplDialogOpen] = useState(false);
   const [naplOptionsLoading, setNaplOptionsLoading] = useState(false);
   const [naplSubmitting, setNaplSubmitting] = useState(false);
-  const [naplComment, setNaplComment] = useState("");
+  const [naplRushOrder, setNaplRushOrder] = useState(false);
   const [naplError, setNaplErrorState] = useState<{ message: string; details?: string } | null>(null);
   const setNaplError = (message: string | null, details?: string) => {
     setNaplErrorState(message === null ? null : { message, details });
@@ -424,19 +451,23 @@ export default function ResultsPanel({
   );
   const [naplConfirmation, setNaplConfirmation] = useState<{
     orderId?: string;
+    rushOrder: boolean;
     items: { id: string; label: string; options: NaplOrderSelection }[];
   } | null>(null);
   const [naplNotice, setNaplNotice] = useState<string | null>(null);
   const [cartError, setCartError] = useState<string | null>(null);
-  const setNaplCartItems = (update: NaplCartEntry[] | ((previous: NaplCartEntry[]) => NaplCartEntry[])) => {
-    const entries = typeof update === "function" ? update(naplCartItemsRef.current) : update;
-    naplCartItemsRef.current = entries;
+  const persistNaplCart = (entries: NaplCartEntry[]) => {
     try {
       saveNaplCart(entries);
       setNaplStorageError(false);
     } catch {
       setNaplStorageError(true);
     }
+  };
+  const setNaplCartItems = (update: NaplCartEntry[] | ((previous: NaplCartEntry[]) => NaplCartEntry[])) => {
+    const entries = typeof update === "function" ? update(naplCartItemsRef.current) : update;
+    naplCartItemsRef.current = entries;
+    persistNaplCart(entries);
     setNaplCartItemsState(entries);
   };
   const naplSessionUser = userId && authToken ? userId : null;
@@ -445,6 +476,7 @@ export default function ResultsPanel({
     setNaplCartItems([]);
     setNaplDialogOpen(false);
     setNaplConfirmation(null);
+    setNaplRushOrder(false);
     setNaplNotice(null);
     setNaplError(null);
     setCartError(null);
@@ -460,15 +492,6 @@ export default function ResultsPanel({
     }
     return () => { naplSession.current.version += 1; };
   }, [isNaplExperience, naplSessionUser]);
-
-  useEffect(() => {
-    if (naplCartItems.length === 0) {
-      setNaplComment("");
-    } else {
-      const firstItemComment = naplCartItems[0].options.comment ?? "";
-      setNaplComment(firstItemComment);
-    }
-  }, [naplCartItems.length > 0 ? naplCartItems[0].id : null, naplCartItems.length > 0 ? naplCartItems[0].options.comment : ""]);
 
   const needsLogin = (item: STACItem) => !!item.assets.product && !(item.assets.product.href && !item.assets.product["auth:refs"]);
   const cartLoginBlocked = isNaplExperience
@@ -567,6 +590,7 @@ export default function ResultsPanel({
       const options = await getNaplOrderOptions();
       if (sessionVersion !== naplSession.current.version) return;
       setNaplOptions(options);
+      if (!options.rush_order.includes(true)) setNaplRushOrder(false);
       const firstItemOptions = naplCartItems.length > 0 && naplItemOptions[naplCartItems[0].id]
         ? naplItemOptions[naplCartItems[0].id]
         : { media_type: options.media_types[0] ?? "" };
@@ -640,30 +664,38 @@ export default function ResultsPanel({
   const handleNaplSubmit = async () => {
     if (!naplSelectionValid || !authToken || naplSubmitting) return;
     const sessionVersion = naplSession.current.version;
+    const items = naplCartItemsRef.current;
     setNaplSubmitting(true);
     setNaplError(null);
     try {
       const token = await getValidAuthToken();
       if (sessionVersion !== naplSession.current.version) return;
-      const response = await submitNaplOrder(naplCartItems.map(item => ({
+      const supportsRushOrder = naplOptions?.rush_order.includes(true) ?? false;
+      const orderItems = items.map(item => ({
         unique_identifier: item.itemId,
-        options: naplItemOptions[item.id],
-      })), token);
+        options: {
+          ...item.options,
+          ...(supportsRushOrder ? { rush_order: naplRushOrder } : {}),
+        },
+      }));
+      const response = await submitNaplOrder(orderItems, token);
       if (sessionVersion !== naplSession.current.version) return;
       const displayOrderId = response.order_number ?? response.order_id;
       const orderId = displayOrderId !== undefined ? ` (${displayOrderId})` : "";
       setNaplConfirmation({
         orderId: displayOrderId !== undefined ? String(displayOrderId) : undefined,
-        items: naplCartItems.map(item => ({
-          id: item.id,
-          label: item.label,
-          options: naplItemOptions[item.id],
+        rushOrder: supportsRushOrder && naplRushOrder,
+        items: orderItems.map((item, index) => ({
+          id: items[index].id,
+          label: items[index].label,
+          options: item.options,
         })),
       });
       setNaplNotice(`${t("naplOrderSubmitted")}${orderId}`);
       setNaplDialogOpen(false);
+      setNaplRushOrder(false);
       setNaplCartItems([]);
-      if (naplCartItems.some(item => selectedFootprints.has(item.itemId))) onClearCart();
+      if (items.some(item => selectedFootprints.has(item.itemId))) onClearCart();
     } catch (error) {
       if (sessionVersion === naplSession.current.version) reportNaplError(error, t("errorOrderSubmitFailed"));
     } finally {
@@ -1741,11 +1773,19 @@ export default function ResultsPanel({
         {tableDialogOpen && resultsFooter(true)}
       </Dialog>
 
-      <Dialog open={naplDialogOpen} onClose={() => !naplSubmitting && setNaplDialogOpen(false)} maxWidth="md" fullWidth aria-labelledby="napl-cart-dialog-title"
+      <Dialog open={naplDialogOpen} onClose={() => {
+        if (!naplSubmitting) {
+          setNaplCartItemsState(naplCartItemsRef.current);
+          setNaplDialogOpen(false);
+        }
+      }} maxWidth="md" fullWidth aria-labelledby="napl-cart-dialog-title"
         slotProps={{ paper: { sx: { maxWidth: 640 } } }}>
         <DialogPanelHeader id="napl-cart-dialog-heading">
           <Box component="span" id="napl-cart-dialog-title">{t("naplCart")}</Box>
-          <IconButton aria-label={t("close")} disabled={naplSubmitting} onClick={() => setNaplDialogOpen(false)}
+          <IconButton aria-label={t("close")} disabled={naplSubmitting} onClick={() => {
+            setNaplCartItemsState(naplCartItemsRef.current);
+            setNaplDialogOpen(false);
+          }}
             sx={{ color: "inherit", width: 44, height: 44, "&.Mui-disabled": { color: alpha(theme.palette.primary.contrastText, 0.5) } }}>
             <CloseIcon />
           </IconButton>
@@ -1756,6 +1796,9 @@ export default function ResultsPanel({
               ? t("naplOrderEntryOne")
               : t("naplOrderEntryCount").replace("{count}", String(naplCartCounts.entries))}
           </Typography>
+          <Link href={NAPL_PRICE_LIST_URL} target="_blank" rel="noopener noreferrer" variant="body2">
+            {t("naplPriceList")}
+          </Link>
           {naplError && (
             <Alert severity="error" action={naplError.details && <CopyErrorDetailsButton details={naplError.details} />}>
               {naplError.message}
@@ -1763,25 +1806,20 @@ export default function ResultsPanel({
           )}
           {naplStorageError && <Alert severity="warning">{t("naplCartStorageError")}</Alert>}
           {naplOptions?.comment && (
-          <TextField
-            fullWidth
-            multiline
-            rows={2}
-            size="small"
+          <NaplCartComment
+            key={naplCartItems[0]?.id ?? "empty"}
+            initialValue={naplCartItems[0]?.options.comment ?? ""}
+            maxLength={naplOptions.comment.maxLength ?? 250}
             label={t("naplComment") || "Comment"}
             placeholder={t("naplCommentPlaceholder") || "Add optional comment to order..."}
-            value={naplComment}
-            onChange={(e) => {
-              const value = e.target.value.substring(0, naplOptions.comment?.maxLength ?? 250);
-              setNaplComment(value);
-              if (naplCartItems.length > 0) {
-                setNaplCartItems(previous => previous.map((item, idx) =>
-                  idx === 0 ? { ...item, options: { ...item.options, comment: value || undefined } } : item
-                ));
-              }
+            onChange={value => {
+              const entries = naplCartItemsRef.current.map((item, index) =>
+                index === 0 ? { ...item, options: { ...item.options, comment: value || undefined } } : item);
+              naplCartItemsRef.current = entries;
+              persistNaplCart(entries);
             }}
+            onBlur={() => setNaplCartItemsState(naplCartItemsRef.current)}
             disabled={naplSubmitting || naplCartItems.length === 0}
-            helperText={`${naplComment.length}/${naplOptions.comment?.maxLength ?? 250}`}
           />
           )}
           {naplOptionsLoading ? <CircularProgress size={24} /> : naplOptions && naplCartItems.map(item => naplItemOptions[item.id] && (
@@ -1793,7 +1831,10 @@ export default function ResultsPanel({
                 </Typography>
                 <Tooltip title={t("naplCartDuplicate")}>
                   <span><IconButton size="small" aria-label={t("naplCartDuplicate")} disabled={naplSubmitting || naplCartItems.length >= 100}
-                    onClick={() => setNaplCartItems(previous => [...previous, { ...item, id: crypto.randomUUID(), options: { ...item.options } }])}>
+                    onClick={() => setNaplCartItems(previous => {
+                      const source = previous.find(entry => entry.id === item.id);
+                      return source ? [...previous, { ...source, id: crypto.randomUUID(), options: { ...source.options } }] : previous;
+                    })}>
                     <ContentCopyIcon fontSize="small" />
                   </IconButton></span>
                 </Tooltip>
@@ -1879,6 +1920,16 @@ export default function ResultsPanel({
           ))}
         </DialogContent>
         <DialogActions sx={{ flexWrap: "wrap", gap: 1 }}>
+          {naplOptions?.rush_order.includes(true) && (
+            <Box sx={{ flexBasis: "100%", display: "flex", justifyContent: "flex-end" }}>
+              <FormControlLabel
+                disabled={naplSubmitting}
+                control={<Checkbox checked={naplRushOrder} size="small"
+                  onChange={event => setNaplRushOrder(event.target.checked)} />}
+                label={<Typography variant="body2">{t("naplPriorityService")}</Typography>}
+              />
+            </Box>
+          )}
           <Button color="error" startIcon={<DeleteOutlinedIcon />} sx={{ mr: "auto" }}
               disabled={naplSubmitting || naplOptionsLoading || naplCartItems.length === 0}
               onClick={() => { setNaplCartItems([]); setNaplError(null); }}>
@@ -1902,6 +1953,7 @@ export default function ResultsPanel({
           {naplConfirmation && <>
             <Typography variant="subtitle2">{t("naplOrderSummary")}</Typography>
             {naplConfirmation.orderId && <Typography variant="body2">{t("orderId")}: {naplConfirmation.orderId} ({naplConfirmation.items.length} {t("itemId")}{naplConfirmation.items.length === 1 ? "" : "s"})</Typography>}
+            {naplConfirmation.rushOrder && <Typography variant="body2">{t("naplPriorityService")}</Typography>}
             {naplConfirmation.items[0]?.options.comment && <Typography variant="body2">{t("naplComment")}: {naplConfirmation.items[0].options.comment}</Typography>}
             <Box sx={{ display: "grid", gap: 1.5 }}>
               {naplConfirmation.items.map(item => (

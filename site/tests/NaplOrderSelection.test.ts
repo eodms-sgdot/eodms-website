@@ -8,6 +8,8 @@ import { createServer } from 'vite';
 
 let server;
 let normalizeNaplSelection;
+let getNaplOrderOptions;
+let submitNaplOrder;
 let getNaplCartCounts;
 let getNaplCartItemLabel;
 let getNaplItemLabel;
@@ -22,7 +24,7 @@ before(async () => {
         cacheDir, configFile: false, server: { middlewareMode: true }, appType: 'custom',
         optimizeDeps: { noDiscovery: true },
     });
-    ({ normalizeNaplSelection } = await server.ssrLoadModule('/src/services/NaplOrderService.ts'));
+    ({ getNaplOrderOptions, normalizeNaplSelection, submitNaplOrder } = await server.ssrLoadModule('/src/services/NaplOrderService.ts'));
     ({ getNaplCartCounts, getNaplCartItemLabel, getNaplItemLabel, loadNaplCart, saveNaplCart } = await server.ssrLoadModule('/src/utils/NaplCart.ts'));
 });
 
@@ -38,6 +40,7 @@ const available = {
     flight_line_index_map: [true, false],
     calibration_report: [true, false],
     letter_of_certification: [true, false],
+    rush_order: [true, false],
     media_type_options: {
         Uncorrected: { formats: ['Jpeg', 'Tiff'], image_resolutions: [800, 1200] },
         PaperPrint: { formats: ['ContactPrint', 'Enlargement'], image_resolutions: [] },
@@ -98,9 +101,9 @@ test('defaults to TIFF where supported and retains explicit compatible options',
     assert.deepEqual(normalizeNaplSelection({ media_type: 'Uncorrected' }, available),
         { media_type: 'Uncorrected', formats: 'Tiff', image_resolution: 800 });
     assert.deepEqual(normalizeNaplSelection({
-        media_type: 'Uncorrected', formats: 'Jpeg', image_resolution: 1200, flight_line_index_map: true,
+        media_type: 'Uncorrected', formats: 'Jpeg', image_resolution: 1200, flight_line_index_map: true, rush_order: true,
     }, available), {
-        media_type: 'Uncorrected', formats: 'Jpeg', image_resolution: 1200, flight_line_index_map: true,
+        media_type: 'Uncorrected', formats: 'Jpeg', image_resolution: 1200, flight_line_index_map: true, rush_order: true,
     });
 });
 
@@ -110,4 +113,40 @@ test('uses available media-specific formats when TIFF is unavailable', () => {
     assert.deepEqual(normalizeNaplSelection({ media_type: 'Mosaic' }, available), { media_type: 'Mosaic' });
     assert.deepEqual(normalizeNaplSelection({ media_type: 'ContactPrint' }, available),
         { media_type: 'PaperPrint', formats: 'ContactPrint' });
+});
+
+test('reads rush-order support from the NAPL order options', async () => {
+    const previousFetch = globalThis.fetch;
+    globalThis.fetch = async () => new Response(JSON.stringify({
+        media_types: ['Digital'],
+        formats: ['Jpeg'],
+        image_resolutions: [300],
+        rush_order: [true, false],
+        media_type_options: { Digital: { formats: ['Jpeg'], image_resolutions: [300] } },
+    }), { status: 200 });
+    try {
+        const options = await getNaplOrderOptions();
+        assert.deepEqual(options.rush_order, [true, false]);
+    } finally {
+        globalThis.fetch = previousFetch;
+    }
+});
+
+test('submits rush-order selection in each NAPL item options object', async () => {
+    const previousFetch = globalThis.fetch;
+    let requestBody;
+    globalThis.fetch = async (_url, init) => {
+        requestBody = JSON.parse(init.body);
+        return new Response('{}', { status: 200 });
+    };
+    try {
+        await submitNaplOrder([{ unique_identifier: 'photo-1', options: { media_type: 'Uncorrected', rush_order: true } }], 'token');
+        assert.equal(requestBody.items[0].options.rush_order, true);
+        assert.equal(requestBody.items[0].unique_identifier, 'photo-1');
+        await submitNaplOrder([{ unique_identifier: 'photo-1', options: { media_type: 'Uncorrected', rush_order: false } }], 'token');
+        assert.equal(requestBody.items[0].options.rush_order, false);
+        assert.equal(requestBody.rush_order, undefined);
+    } finally {
+        globalThis.fetch = previousFetch;
+    }
 });

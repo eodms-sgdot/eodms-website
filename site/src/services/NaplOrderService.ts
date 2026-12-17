@@ -12,6 +12,7 @@ export interface NaplOrderOptions {
   flight_line_index_map: boolean[];
   calibration_report: boolean[];
   letter_of_certification: boolean[];
+  rush_order: boolean[];
   comment?: { type: string; maxLength: number };
   media_type_options: Record<string, NaplMediaTypeOptions>;
 }
@@ -23,6 +24,7 @@ export interface NaplOrderSelection {
   flight_line_index_map?: boolean;
   calibration_report?: boolean;
   letter_of_certification?: boolean;
+  rush_order?: boolean;
   comment?: string;
 }
 
@@ -102,6 +104,9 @@ export async function getNaplOrderOptions(): Promise<NaplOrderOptions> {
     letter_of_certification: Array.isArray(options.letter_of_certification)
       ? options.letter_of_certification.map(v => v === true || v === "true")
       : [],
+    rush_order: Array.isArray(options.rush_order)
+      ? options.rush_order.map(v => v === true || v === "true")
+      : [],
     comment: options.comment && typeof options.comment === "object"
       ? { type: String((options.comment as Record<string, unknown>).type ?? "string"), maxLength: Number((options.comment as Record<string, unknown>).maxLength ?? 250) }
       : undefined,
@@ -152,6 +157,9 @@ export function normalizeNaplSelection(selection: NaplOrderSelection, available:
   if (selection.letter_of_certification !== undefined) {
     result.letter_of_certification = selection.letter_of_certification;
   }
+  if (selection.rush_order !== undefined) {
+    result.rush_order = selection.rush_order;
+  }
   if (selection.comment !== undefined) {
     result.comment = selection.comment;
   }
@@ -176,6 +184,10 @@ export async function submitNaplOrder(
   if (items.some(item => item.options.letter_of_certification !== undefined
     && typeof item.options.letter_of_certification !== "boolean")) {
     throw new Error("Each letter of certification must be a boolean value when requested.");
+  }
+  if (items.some(item => item.options.rush_order !== undefined
+    && typeof item.options.rush_order !== "boolean")) {
+    throw new Error("Each rush-order selection must be a boolean value when requested.");
   }
 
   const response = await fetch(`${API_ROOT}/orders`, {
