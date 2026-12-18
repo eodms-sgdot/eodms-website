@@ -41,12 +41,13 @@ interface NaplSearchPanelProps {
   onClearAoi: () => void;
   compactMobileDrawer?: boolean;
   onClose?: () => void;
+  onStartTour: () => void;
 }
 
 export default function NaplSearchPanel({
   collectionId, selectedCollections, loading, collectionsError, naplOpenData, onNaplOpenDataChange,
   filterStore, setFilters, clearFilters, searchTemporal, setSearchTemporal, startDate, setStartDate, endDate,
-  setEndDate, supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose,
+  setEndDate, supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose, onStartTour,
 }: NaplSearchPanelProps) {
   const { t } = useContext(AppContext)!;
   const canFilter = !loading && selectedCollections.length === 1 && selectedCollections[0].id === collectionId;
@@ -62,7 +63,7 @@ export default function NaplSearchPanel({
         <NaplContactInfo />
       </>}
     >
-      <NaplWelcome hideHero={Boolean(onClose)} />
+      <NaplWelcome hideHero={Boolean(onClose)} onStartTour={onStartTour} />
       <Box sx={{ mx: 2, mt: 1.5 }}>
         <Typography variant="body2">
           {t('naplSearchInstructions').split('{videos}').map((part, index) => index === 0 ? part : (

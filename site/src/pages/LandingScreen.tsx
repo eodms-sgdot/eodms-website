@@ -1284,6 +1284,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               aoiGeometry={aoiGeometry} aoiBbox={bbox} onClearAoi={() => replaceBboxAoi(null)}
               compactMobileDrawer={isMobile}
               onClose={isMobile ? () => showLeftPanel(false) : undefined}
+              onStartTour={handleStartTour}
             />
           </Drawer>
           <Box sx={{ display: 'flex', flexDirection: 'column', flexGrow: 1, minWidth: 0, minHeight: 0 }}>

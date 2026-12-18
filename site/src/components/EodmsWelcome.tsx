@@ -4,12 +4,14 @@ import { AppContext } from '../AppContext';
 import WelcomeHero from './WelcomeHero';
 import { appDesign } from '../theme';
 
-export default function EodmsWelcome() {
+export default function EodmsWelcome({ onStartTour }: { onStartTour: () => void }) {
   const { t } = useContext(AppContext)!;
 
   return (
     <WelcomeHero
       accentColor="primary.main"
+      actionLabel={t('takeTour')}
+      onClick={onStartTour}
       overlaySx={{
         background: 'linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.62) 100%)',
       }}

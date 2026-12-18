@@ -86,6 +86,7 @@ export interface SearchPanelProps {
   onClearAoi: () => void;
   compactMobileDrawer?: boolean;
   onClose?: () => void;
+  onStartTour: () => void;
 }
 
 /**
@@ -97,7 +98,7 @@ export interface SearchPanelProps {
 export default function SearchPanel({ 
   stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, collectionStore, linkedCollectionId, setSelectedCollections, filterStore, setFilters, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose
+  supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose, onStartTour
 }: SearchPanelProps) {
   const selectedCollections = useSyncExternalStore(collectionStore.subscribe, collectionStore.getSnapshot, collectionStore.getSnapshot);
   const [collections, setCollections] = useState<STACCollection[]>([]);
@@ -390,6 +391,7 @@ export default function SearchPanel({
       onClearAoi={onClearAoi}
       compactMobileDrawer={compactMobileDrawer}
       onClose={onClose}
+      onStartTour={onStartTour}
     />;
   }
 
@@ -406,7 +408,7 @@ export default function SearchPanel({
         {fixedCollectionId && <NaplContactInfo />}
       </>}
     >
-      {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} /> : !onClose && <EodmsWelcome />}
+      {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} onStartTour={onStartTour} /> : !onClose && <EodmsWelcome onStartTour={onStartTour} />}
       {collectionsError && (!onClose || fixedCollectionId) && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}

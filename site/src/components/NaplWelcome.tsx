@@ -4,7 +4,7 @@ import { useContext } from 'react';
 import WelcomeHero from './WelcomeHero';
 import { appDesign } from '../theme';
 
-export default function NaplWelcome({ hideHero = false }: { hideHero?: boolean }) {
+export default function NaplWelcome({ hideHero = false, onStartTour }: { hideHero?: boolean; onStartTour: () => void }) {
   const { t } = useContext(AppContext)!;
 
   if (hideHero) return null;
@@ -12,6 +12,8 @@ export default function NaplWelcome({ hideHero = false }: { hideHero?: boolean }
   return (
     <WelcomeHero
       accentColor="#b79252"
+      actionLabel={t('takeTour')}
+      onClick={onStartTour}
       overlaySx={{ background: 'linear-gradient(180deg, transparent 20%, rgba(0, 0, 0, 0.75) 100%)' }}
       background={
         <Box

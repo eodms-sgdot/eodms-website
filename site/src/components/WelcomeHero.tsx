@@ -12,10 +12,13 @@ interface WelcomeHeroProps {
   overlaySx?: SxProps<Theme>;
   /** Title content rendered over the artwork. */
   children: ReactNode;
+  /** Accessible label and action for starting the guided tour. */
+  actionLabel: string;
+  onClick: () => void;
 }
 
 /** Shared welcome banner frame for every experience's search panel. */
-export default function WelcomeHero({ accentColor, background, overlaySx, children }: WelcomeHeroProps) {
+export default function WelcomeHero({ accentColor, background, overlaySx, children, actionLabel, onClick }: WelcomeHeroProps) {
   return (
     <Box
       component="section"
@@ -27,7 +30,24 @@ export default function WelcomeHero({ accentColor, background, overlaySx, childr
         boxShadow: heroShadow,
       }}
     >
-      <Box sx={{ position: 'relative', height: 190, overflow: 'hidden', bgcolor: '#173f4b' }}>
+      <Box
+        component="button"
+        type="button"
+        aria-label={actionLabel}
+        onClick={onClick}
+        sx={{
+          position: 'absolute',
+          inset: '0 0 4px',
+          zIndex: 2,
+          width: '100%',
+          border: 0,
+          p: 0,
+          bgcolor: 'transparent',
+          cursor: 'pointer',
+          '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' },
+        }}
+      />
+      <Box sx={{ position: 'relative', height: 190, overflow: 'hidden', bgcolor: '#173f4b', pointerEvents: 'none' }}>
         {background}
         <Box
           sx={[
