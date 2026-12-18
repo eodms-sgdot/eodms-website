@@ -65,9 +65,9 @@ export default function ResourcesPanel({ open, onClose, onOpenFeedback }: {
                   <ListItemButton component="a"
                     href={`https://eodms-sgdot.nrcan-rncan.gc.ca/site/napl-pna.html?lang=${language}`}
                     target="_blank" rel="noopener noreferrer"
-                    aria-label={`${t('naplTitle')} — ${t('naplWelcomeTitle')} (${t('resourcesNewTab')})`}
+                    aria-label={`${t('naplWelcomeTitle')} (${t('resourcesNewTab')})`}
                     onClick={onClose} sx={{ px: 1, gap: 1 }}>
-                    <ListItemText primary={`${t('naplTitle')} — ${t('naplWelcomeTitle')}`} />
+                    <ListItemText primary={t('naplWelcomeTitle')} />
                     <OpenInNewIcon fontSize="small" sx={{ flexShrink: 0 }} aria-hidden="true" />
                   </ListItemButton>
                 </ListItem>

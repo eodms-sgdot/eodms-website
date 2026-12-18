@@ -1,6 +1,7 @@
 import type { STACCollection } from '../types';
 
 const overrides = new Map<string, string>([
+  ['aafc-air-photos', 'Ontario Air Photos'],
   ['Radarsat-1-FRED', 'RADARSAT-1 FRED'],
   ['Radarsat-1-L1-COG', 'RADARSAT-1 Image Products'],
   ['Radarsat-1 L1 Products', 'RADARSAT-1 Image Products'],

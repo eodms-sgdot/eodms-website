@@ -25,7 +25,7 @@ import EodmsWelcome from './EodmsWelcome';
 import { getCollectionTags, isCogCollection } from '../utils/CollectionTags';
 import { isCollectionSelected, refreshCollectionSelection, toggleCollectionSelection } from '../utils/CollectionSelection';
 import { getEodmsCollectionDisplayName } from '../utils/CollectionDisplayName';
-import { groupEodmsCollections } from '../utils/CollectionGroups';
+import { groupEodmsCollections, type CollectionCategory } from '../utils/CollectionGroups';
 import { appDesign } from '../theme';
 import CollectionPicker from './CollectionPicker';
 
@@ -254,7 +254,7 @@ export default function SearchPanel({
     </Box>
   );
 
-  const renderCollectionRow = (c: STACCollection, label: string, onToggle: (collection: STACCollection) => void, hideTags = false) => {
+  const renderCollectionRow = (c: STACCollection, label: string, onToggle: (collection: STACCollection) => void, category: CollectionCategory, hideTags = false) => {
     const isInfoOpen = collectionInfoId === c.id;
     const isSelected = isCollectionSelected(selectedCollections, c);
     const collectionName = getEodmsCollectionDisplayName(c);
@@ -287,7 +287,7 @@ export default function SearchPanel({
                 fontWeight: isSelected ? 600 : 400 }}>
               {label}
             </Typography>
-            {renderTags([...(hideTags ? [] : getCollectionTags(c)), ...(isCogCollection(c) ? ['cog'] : [])], checkboxId)}
+            {renderTags([...(hideTags ? [] : getCollectionTags(c).filter(tag => tag !== category)), ...(isCogCollection(c) ? ['cog'] : [])], checkboxId)}
           </Box>
           {c.description && <IconButton
             size="small"
@@ -314,13 +314,13 @@ export default function SearchPanel({
     );
   };
 
-  const renderCollectionRows = (items: STACCollection[], onToggle: (collection: STACCollection) => void) => (
+  const renderCollectionRows = (items: STACCollection[], onToggle: (collection: STACCollection) => void, category: CollectionCategory) => (
     <FormGroup>
       {groupEodmsCollections(items, getEodmsCollectionDisplayName).map(group => {
-        if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label, onToggle);
+        if (group.items.length === 1) return renderCollectionRow(group.items[0].collection, group.items[0].label, onToggle, category);
         const members = group.items.map(item => item.collection);
         const isOpen = openMissions[group.mission] ?? true;
-        const groupTags = [...new Set(members.flatMap(getCollectionTags))];
+        const groupTags = [...new Set(members.flatMap(getCollectionTags))].filter(tag => tag !== category);
         const itemsId = `collection-group-${encodeURIComponent(group.mission)}-items`;
         return (
           <Box key={`group:${group.mission}`} sx={{ width: '100%' }}>
@@ -354,7 +354,7 @@ export default function SearchPanel({
                   pointerEvents: 'none',
                 },
               }}>
-                {group.items.map(item => renderCollectionRow(item.collection, item.label, onToggle, groupTags.length === 1))}
+                {group.items.map(item => renderCollectionRow(item.collection, item.label, onToggle, category, groupTags.length === 1))}
               </Box>
             </Collapse>
           </Box>
