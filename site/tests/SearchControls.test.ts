@@ -85,16 +85,15 @@ test('collection picker summarizes selections and exposes their full names', () 
   assert.match(markup, /aria-expanded="false"/);
   assert.match(markup, /aria-label="Select collections \(2\)"/);
   assert.match(markup, /RADARSAT-2 Raw, RADARSAT-2 Image Products/);
-  assert.match(markup, /href="https:\/\/eodms-sgdot\.nrcan-rncan\.gc\.ca\/site\/napl-pna\.html\?lang=en"/);
-  assert.ok(markup.indexOf('Select collections') < markup.indexOf('National Air Photo Library'));
+  assert.doesNotMatch(markup, /napl-pna\.html/);
   assert.doesNotMatch(markup, /NAPL — National Air Photo Library/);
   assert.doesNotMatch(markup, />\+1</);
   assert.doesNotMatch(render(CollectionPicker, { ...props, selectedCollections: [] }), /aria-describedby=/);
   const frenchMarkup = render(CollectionPicker, props, 'fr');
   assert.match(frenchMarkup, /RADARSAT-2 Raw, RADARSAT-2 Image Products/);
-  assert.match(frenchMarkup, /Photothèque nationale de/);
+  assert.doesNotMatch(frenchMarkup, /Photothèque nationale de/);
   assert.doesNotMatch(frenchMarkup, /PNA — Photothèque nationale de/);
-  assert.match(frenchMarkup, /napl-pna\.html\?lang=fr/);
+  assert.doesNotMatch(frenchMarkup, /napl-pna\.html/);
 });
 
 test('collections use the picker without a view switcher', () => {

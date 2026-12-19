@@ -51,13 +51,6 @@ export default function CollectionPicker({ collections, selectedCollections, onT
       {selectedNames.length > 0 && <SearchSectionDetailSummary id={descriptionId}>
         {selectedNames.join(', ')}
       </SearchSectionDetailSummary>}
-      <Link href={`https://eodms-sgdot.nrcan-rncan.gc.ca/site/napl-pna.html?lang=${language}`}
-        target="_blank" rel="noopener noreferrer"
-        aria-label={`${t('naplWelcomeTitle')} (${t('resourcesNewTab')})`}
-        sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, mt: 1, fontSize: appDesign.interfaceText }}>
-        {t('naplWelcomeTitle')}
-        <OpenInNewIcon fontSize="small" aria-hidden="true" />
-      </Link>
       <Popover open={!!anchor} anchorEl={anchor} onClose={close}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
         transformOrigin={{ vertical: 'top', horizontal: 'left' }}
@@ -65,7 +58,7 @@ export default function CollectionPicker({ collections, selectedCollections, onT
           id: dialogId, role: 'dialog', 'aria-label': t('selectCollections'), 'aria-modal': true,
           sx: { width: anchor?.getBoundingClientRect().width, maxWidth: 'calc(100vw - 32px)', maxHeight: 'min(70vh, 480px)', display: 'flex', flexDirection: 'column', overflow: 'hidden' },
         } }}>
-        <Box sx={{ overflowY: 'auto', px: 1, pb: 1 }}>
+        <Box sx={{ minHeight: 0, overflowY: 'auto', px: 1, pb: 1 }}>
           {visibleCategories.length === 0 && <Typography sx={{ p: 1 }}>{t('noCollectionsFound')}</Typography>}
           {visibleCategories.map(({ id, label }) => (
             <Box component="section" aria-label={label} key={id}>
@@ -78,6 +71,15 @@ export default function CollectionPicker({ collections, selectedCollections, onT
               }, id)}
             </Box>
           ))}
+        </Box>
+        <Box sx={{ flexShrink: 0, borderTop: 1, borderColor: 'divider', px: 1.5, py: 1 }}>
+          <Link href={`https://eodms-sgdot.nrcan-rncan.gc.ca/site/napl-pna.html?lang=${language}`}
+            target="_blank" rel="noopener noreferrer"
+            aria-label={`${t('naplWelcomeTitle')} (${t('resourcesNewTab')})`}
+            sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5, fontSize: appDesign.interfaceText }}>
+            {t('naplWelcomeTitle')}
+            <OpenInNewIcon fontSize="small" aria-hidden="true" />
+          </Link>
         </Box>
       </Popover>
     </>

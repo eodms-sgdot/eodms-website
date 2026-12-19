@@ -67,6 +67,7 @@ import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import HideImageIcon from "@mui/icons-material/HideImage";
 import ScienceIcon from "@mui/icons-material/Science";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CopyErrorDetailsButton from "./CopyErrorDetailsButton";
 import AssetDownloadButton, { type DownloadableAsset } from "./AssetDownloadButton";
 import { mapTooltipSlotProps } from "../utils/MapTooltip";
@@ -2099,6 +2100,11 @@ export default function ResultsPanel({
           <Box onMouseDown={event => event.stopPropagation()} onTouchStart={event => event.stopPropagation()}
             onClick={event => event.stopPropagation()} onDoubleClick={event => event.stopPropagation()}
             sx={{ display: "flex", alignItems: "center" }}>
+            <Tooltip title={t("metadataHover")} slotProps={tooltipSlotProps}>
+              <IconButton size="small" aria-label={t("metadataHover")} onClick={() => setActiveMetadata(item)}>
+                <InfoOutlinedIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
             {renderOrderActions(item, true, tooltipSlotProps)}
             <Tooltip title={thumbnailLabel} slotProps={tooltipSlotProps}>
               <span>

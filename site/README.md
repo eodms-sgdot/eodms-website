@@ -211,11 +211,12 @@ Use the zoom button beside the map's Points and Footprints controls to fit the
 current page of results on the map.
 
 The EODMS search panel has collapsible collections (expanded by default) and dates, with the selected
-criteria summarized when closed. The sort icon beside Search indicates whether
+criteria summarized when closed. The collection picker includes a NAPL link in
+its footer. The sort icon beside Search indicates whether
 results are newest-first or oldest-first. Applied collection, filter, and sort
 changes take effect immediately and clear stale results. On the map, a focused EODMS item's
-label offers the same available order/download action as its result and a
-thumbnail overlay toggle. NAPL offers the same actions alongside its thumbnail
+label offers a metadata button, the same available order/download action as its
+result, and a thumbnail overlay toggle. NAPL offers the same actions alongside its thumbnail
 rotation control. Map thumbnail opacity defaults to 80% and can be changed in
 Preferences for both experiences; the setting is saved in the browser. Reset on the custom-date timeline clears both date
 limits without leaving custom-date mode.
