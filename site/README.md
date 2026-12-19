@@ -202,6 +202,9 @@ The expand button beside the results view selector opens a larger, scrollable
 table dialog with the same selection, columns, sorting, and pagination controls.
 Close the dialog to return to the map and the previous results view.
 Pagination shows discovered pages; the next arrow loads further pages when available.
+Visited pages are kept in memory for the active search and reused when navigating.
+The cache is cleared when results are cleared, a new search starts, search criteria
+or the signed-in user changes, or the page is reloaded.
 The Area section summarizes map search areas and can clear them all; its links
 highlight the map controls for searching by location or drawing an area.
 Use the zoom button beside the map's Points and Footprints controls to fit the

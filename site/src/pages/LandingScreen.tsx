@@ -421,7 +421,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   useLayoutEffect(() => {
     const previous = previousSearchSessionUser.current;
     previousSearchSessionUser.current = searchSessionUser;
-    if (previous && previous !== searchSessionUser) {
+    if (previous !== searchSessionUser) {
       resetSearchOnCriteriaChange();
     }
   }, [experience.id, searchSessionUser]);
@@ -479,11 +479,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     const resultItems = getSearchResultItems(result.items, includeAllItems || experience.id === 'napl', geometryValidityCollections.current);
     setSearchResults(resultItems);
     setMapResults(usableItems);
-    setLoadedResults(previous => {
-      const loadedItems = new Map(previous.map(item => [JSON.stringify([item.collection, item.id]), item]));
-      resultItems.forEach(item => loadedItems.set(JSON.stringify([item.collection, item.id]), item));
-      return [...loadedItems.values()];
-    });
+    const loadedItems = getSearchResultItems(searchService.getLoadedItems(), includeAllItems || experience.id === 'napl', geometryValidityCollections.current);
+    setLoadedResults([...new Map(loadedItems.map(item => [JSON.stringify([item.collection, item.id]), item])).values()]);
     setSelectedFootprints(new Set());
     setFocusedItem(null);
     const throughThisPage = (result.currentPage - 1) * pageSize + resultItems.length;
@@ -504,9 +501,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   const handleNextPage = async () => {
     const requestId = ++searchRequestId.current;
     try {
-      const headers = await getHeaders();
-      if (requestId !== searchRequestId.current) return;
-      const result = await searchService.nextPage(headers);
+      const result = await searchService.nextPage(getHeaders);
       if (requestId !== searchRequestId.current) return;
       if (result.items.length === 0 && !result.hasNext) {
         setPagingState(previous => ({ ...previous, hasNext: false }));
@@ -525,9 +520,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   const handlePreviousPage = async () => {
     const requestId = ++searchRequestId.current;
     try {
-      const headers = await getHeaders();
-      if (requestId !== searchRequestId.current) return;
-      const result = await searchService.previousPage(headers);
+      const result = await searchService.previousPage();
       if (requestId !== searchRequestId.current) return;
       handleSearchResult(result);
     } catch (error) {
@@ -541,9 +534,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   const handleGoToPage = async (page: number) => {
     const requestId = ++searchRequestId.current;
     try {
-      const headers = await getHeaders();
-      if (requestId !== searchRequestId.current) return;
-      const result = await searchService.goToPage(page, headers);
+      const result = await searchService.goToPage(page);
       if (requestId !== searchRequestId.current) return;
       handleSearchResult(result);
     } catch (error) {

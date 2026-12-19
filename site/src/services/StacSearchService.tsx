@@ -14,14 +14,19 @@ export interface StacSearchResult {
   numberMatched: number | null;
 }
 
+interface CachedPage {
+  items: STACItem[];
+  nextUrl: string | null;
+  numberMatched: number | null;
+}
+
 /**
  *
  */
 export class StacSearchService {
   private stacEndpoint: string;
-  private urlHistory: string[] = [];
+  private pages: CachedPage[] = [];
   private currentPage: number = 0;
-  private nextUrl: string | null = null;
   private numberMatched: number | null = null;
   private supportsSorting: boolean = false;
   private supportsSearch: boolean = false;
@@ -80,11 +85,9 @@ export class StacSearchService {
   private async fetch(
     url: string,
     headers: Record<string, string>,
-  ): Promise<StacSearchResult> {
+    requestId: number,
+  ): Promise<CachedPage> {
 
-    headers["Accept"] = "application/geo+json";
-
-    this.abortController?.abort();
     const controller = new AbortController();
     this.abortController = controller;
 
@@ -92,21 +95,27 @@ export class StacSearchService {
       features: STACItem[];
       links: { rel: string; href: string }[];
       numberMatched: number | null;
-    }>(url, { headers, withCredentials: true, signal: controller.signal }).finally(() => {
+    }>(url, { headers: { ...headers, Accept: "application/geo+json" }, withCredentials: true, signal: controller.signal }).finally(() => {
       if (this.abortController === controller) this.abortController = null;
     });
 
-    this.nextUrl =
-      response.data.links?.find((l) => l.rel === "next")?.href ?? null;
+    if (requestId !== this.searchRequestId) throw new axios.CanceledError();
 
     return {
       items: response.data.features,
-      nextUrl: this.nextUrl,
-      currentPage: this.currentPage,
-      totalDiscoveredPages: this.urlHistory.length,
-      hasNext: !!this.nextUrl,
-      hasPrevious: this.currentPage > 1,
+      nextUrl: response.data.links?.find((l) => l.rel === "next")?.href ?? null,
       numberMatched: response.data.numberMatched ?? null
+    };
+  }
+
+  private pageResult(page: number): StacSearchResult {
+    const cached = this.pages[page - 1];
+    return {
+      ...cached,
+      currentPage: page,
+      totalDiscoveredPages: this.pages.length,
+      hasNext: !!cached.nextUrl,
+      hasPrevious: page > 1,
     };
   }
 
@@ -124,26 +133,20 @@ export class StacSearchService {
     params: StacSearchParams,
     headers: Record<string, string>,
   ): Promise<StacSearchResult> {
-    const requestId = ++this.searchRequestId;
+    this.cancel();
+    const requestId = this.searchRequestId;
     const initialUrl = await this.getSearchUrl(params);
-    const previous = { urlHistory: this.urlHistory, currentPage: this.currentPage, nextUrl: this.nextUrl };
-    this.urlHistory = [initialUrl];
+    if (requestId !== this.searchRequestId) throw new axios.CanceledError();
+    const page = await this.fetch(initialUrl, headers, requestId);
+    this.pages = [page];
     this.currentPage = 1;
-    this.nextUrl = null;
-
-    try {
-      const response = await this.fetch(initialUrl, headers);
-      this.numberMatched = response.numberMatched;
-      return response;
-    } catch (e) {
-      // Keep paging consistent with the results still on screen.
-      if (requestId === this.searchRequestId) Object.assign(this, previous);
-      throw e;
-    }
+    this.numberMatched = page.numberMatched;
+    return this.pageResult(1);
   }
 
   async searchItem(collection: string, uuid: string, headers: Record<string, string>): Promise<StacSearchResult> {
-    this.abortController?.abort();
+    this.cancel();
+    const requestId = this.searchRequestId;
     const controller = new AbortController();
     this.abortController = controller;
     const response = await axios.get<STACItem>(buildItemUrl(this.stacEndpoint, collection, uuid), {
@@ -153,67 +156,50 @@ export class StacSearchService {
     }).finally(() => {
       if (this.abortController === controller) this.abortController = null;
     });
-    return {
-      items: [response.data], nextUrl: null, currentPage: 1, totalDiscoveredPages: 1,
-      hasNext: false, hasPrevious: false, numberMatched: 1,
-    };
+    if (requestId !== this.searchRequestId) throw new axios.CanceledError();
+    this.pages = [{ items: [response.data], nextUrl: null, numberMatched: 1 }];
+    this.currentPage = 1;
+    this.numberMatched = 1;
+    return this.pageResult(1);
   }
 
   /**
    * Fetches the next page of results.
    */
-  async nextPage(headers: Record<string, string>): Promise<StacSearchResult> {
-    if (!this.nextUrl) {
+  async nextPage(getHeaders: () => Promise<Record<string, string>>): Promise<StacSearchResult> {
+    const page = this.pages[this.currentPage - 1];
+    if (!page?.nextUrl) {
       throw new Error("No next page available");
     }
 
-    const previousPage = this.currentPage;
-    const nextUrl = this.nextUrl;
+    this.cancel();
+    const requestId = this.searchRequestId;
+    if (this.currentPage < this.pages.length) {
+      this.currentPage += 1;
+      return this.pageResult(this.currentPage);
+    }
+
+    const headers = await getHeaders();
+    if (requestId !== this.searchRequestId) throw new axios.CanceledError();
+    const next = await this.fetch(page.nextUrl, headers, requestId);
+    if (next.items.length === 0 && !next.nextUrl) {
+      page.nextUrl = null;
+      return { ...this.pageResult(this.currentPage), items: [] };
+    }
+    this.pages.push(next);
     this.currentPage += 1;
-
-    const addedHistoryEntry = this.urlHistory.length < this.currentPage;
-    if (addedHistoryEntry) {
-      this.urlHistory.push(nextUrl);
-    }
-
-    try {
-      const result = await this.fetch(nextUrl, headers);
-      if (result.items.length === 0 && !result.hasNext) {
-        this.currentPage = previousPage;
-        if (addedHistoryEntry) this.urlHistory.pop();
-        this.nextUrl = null;
-        return {
-          ...result,
-          nextUrl: null,
-          currentPage: previousPage,
-          totalDiscoveredPages: this.urlHistory.length,
-          hasNext: false,
-          hasPrevious: previousPage > 1,
-        };
-      }
-
-      return result;
-    } catch (error) {
-      this.currentPage = previousPage;
-      if (addedHistoryEntry) this.urlHistory.pop();
-      this.nextUrl = nextUrl;
-      throw error;
-    }
+    return this.pageResult(this.currentPage);
   }
 
   /**
    * Fetches the previous page of results.
    */
-  async previousPage(
-    headers: Record<string, string>,
-  ): Promise<StacSearchResult> {
+  async previousPage(): Promise<StacSearchResult> {
     if (this.currentPage <= 1) {
       throw new Error("No previous page available");
     }
 
-    this.currentPage -= 1;
-
-    return this.fetch(this.urlHistory[this.currentPage - 1], headers);
+    return this.goToPage(this.currentPage - 1);
   }
 
   /**
@@ -221,15 +207,18 @@ export class StacSearchService {
    */
   async goToPage(
     page: number,
-    headers: Record<string, string>,
   ): Promise<StacSearchResult> {
-    if (page < 1 || page > this.urlHistory.length) {
+    if (!Number.isInteger(page) || page < 1 || page > this.pages.length) {
       throw new Error(`Page ${page} is not available`);
     }
 
+    this.cancel();
     this.currentPage = page;
+    return this.pageResult(page);
+  }
 
-    return this.fetch(this.urlHistory[page - 1], headers);
+  getLoadedItems(): STACItem[] {
+    return this.pages.flatMap(page => page.items);
   }
 
   /**
@@ -237,11 +226,8 @@ export class StacSearchService {
    */
   setEndpoint(stacEndpoint: string, onSortingSupportResolved?: (supports: boolean) => void,
       onSearchSupportResolved?: (supports: boolean) => void): void {
-    this.searchRequestId += 1;
+    this.reset();
     this.stacEndpoint = stacEndpoint;
-    this.urlHistory = [];
-    this.currentPage = 0;
-    this.nextUrl = null;
     this.supportsSorting = false;
     this.supportsSearch = false;
     this._sortingSupportPromise = this.checkSortingSupport(onSortingSupportResolved);
@@ -261,10 +247,9 @@ export class StacSearchService {
    * Re-initializes the current service information.
    */
   reset(): void {
-    this.searchRequestId += 1;
-    this.urlHistory = [];
+    this.cancel();
+    this.pages = [];
     this.currentPage = 0;
-    this.nextUrl = null;
     this.numberMatched = null;
   }
 
