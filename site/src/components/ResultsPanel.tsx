@@ -1490,38 +1490,25 @@ export default function ResultsPanel({
       ...(compactMobileDrawer && { "@media (max-height: 500px)": { overflowY: "auto", "& > *": { flexShrink: 0 } } }),
     }} data-tour="results-panel">
       <PanelHeader compactMobileDrawer={compactMobileDrawer}>
-        <Box>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <Typography variant="h6">{t("results")}</Typography>
-            <Tooltip title={t("clearResultsHover")}>
-              <Button
-                onClick={onClear}
-                sx={{
-                  color: "inherit",
-                  textTransform: "none",
-                  textDecoration: "underline",
-                  fontSize: appDesign.interfaceText,
-                }}
-              >
-                {t("clear")}
-              </Button>
-            </Tooltip>
-          </Box>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h6">{t("results")}</Typography>
           {numberMatched !== null && numberMatched > 0 && (
             <Typography variant="caption" sx={{ opacity: 0.85 }}>
               {numberMatched} {t("recordsMatched")}
             </Typography>
           )}
         </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
           <ToggleButtonGroup
             exclusive
             size="small"
             value={view}
+            disabled={isSearching || results.length === 0}
             onChange={(_, next: ResultsView | null) => changeView(next)}
             sx={{
               "& .MuiToggleButton-root": { color: "inherit", borderColor: alpha(theme.palette.primary.contrastText, 0.5), py: 0.25 },
               "& .Mui-selected": { bgcolor: `${alpha(theme.palette.primary.contrastText, 0.25)} !important` },
+              "& .MuiToggleButton-root.Mui-disabled": { color: "inherit", opacity: 0.45 },
             }}
             data-tour="view-toggle"
           >
@@ -1532,10 +1519,12 @@ export default function ResultsPanel({
               <Tooltip title={t("tableView")}><TableRowsIcon fontSize="small" /></Tooltip>
             </ToggleButton>
             <ToggleButton value="expand" aria-label={t("expandResultsTable")} aria-pressed={undefined}
-              disabled={isSearching || results.length === 0}
-              onClick={event => { event.preventDefault(); setTableDialogOpen(true); }}
-              sx={{ "&.Mui-disabled": { color: "inherit", opacity: 0.45 } }}>
+              onClick={event => { event.preventDefault(); setTableDialogOpen(true); }}>
               <Tooltip title={t("expandResultsTable")}><OpenInFullIcon fontSize="small" /></Tooltip>
+            </ToggleButton>
+            <ToggleButton value="clear" aria-label={t("clearResultsHover")} aria-pressed={undefined}
+              onClick={event => { event.preventDefault(); onClear(); }}>
+              <Tooltip title={t("clearResultsHover")}><DeleteOutlinedIcon fontSize="small" /></Tooltip>
             </ToggleButton>
           </ToggleButtonGroup>
           <IconButton aria-label={t("close")} onClick={onClose} size="small" sx={{ color: "inherit" }}>
