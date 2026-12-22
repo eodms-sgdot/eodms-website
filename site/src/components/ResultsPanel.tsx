@@ -79,6 +79,7 @@ import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 import { getNaplMetadataLabel } from "../utils/QueryableFilterUtils";
 import { getThumbnailUrl } from "../utils/ItemLink";
 import { NAPL_PRICE_LIST_URL } from "../config/support.config";
+import ItemMetadataRows from "./ItemMetadataRows";
 
 const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
 
@@ -2030,12 +2031,7 @@ export default function ResultsPanel({
                     </TableCell>
                   </TableRow>
                 )}
-                {Object.entries(activeMetadata.properties).map(([k, v]) => (
-                  <TableRow key={k}>
-                    <TableCell component="th" scope="row" sx={{ fontWeight: "bold" }}>{getMetadataLabel(k, language === 'fr')}</TableCell>
-                    <TableCell>{String(v)}</TableCell>
-                  </TableRow>
-                ))}
+                <ItemMetadataRows item={activeMetadata} getLabel={key => getMetadataLabel(key, language === 'fr')} originalMetadataLabel={t("originalMetadata")} />
               </>}
             </TableBody>
           </Table>
