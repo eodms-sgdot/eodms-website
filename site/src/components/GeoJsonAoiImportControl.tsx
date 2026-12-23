@@ -6,7 +6,7 @@ import FileUploadOutlinedIcon from '@mui/icons-material/FileUploadOutlined';
 import L from 'leaflet';
 import { useMap } from 'react-leaflet';
 import { AppContext } from '../AppContext';
-import { AoiImportError, MAX_AOI_FILE_BYTES, parseGeoJsonAoi, type AoiErrorKey, type AoiGeometry } from '../utils/GeoJsonAoi';
+import { AoiImportError, MAX_AOI_FILE_BYTES, parseGeoJsonAoiImport, type AoiGeometry } from '../utils/GeoJsonAoi';
 import { appDesign } from '../theme';
 
 interface GeoJsonAoiImportControlProps {
@@ -21,7 +21,7 @@ export default function GeoJsonAoiImportControl({ container, onImport }: GeoJson
   const inputRef = useRef<HTMLInputElement>(null);
   const requestRef = useRef(0);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<AoiErrorKey | null>(null);
+  const [notice, setNotice] = useState<{ severity: 'error' | 'warning'; message: string } | null>(null);
 
   useEffect(() => {
     L.DomEvent.disableClickPropagation(container);
@@ -57,22 +57,28 @@ export default function GeoJsonAoiImportControl({ container, onImport }: GeoJson
         if (!file) return;
         const request = ++requestRef.current;
         setLoading(true);
-        setError(null);
+        setNotice(null);
         try {
           if (file.size > MAX_AOI_FILE_BYTES) throw new AoiImportError('aoiFileTooLarge');
-          const geometry = parseGeoJsonAoi(await file.text());
+          const { geometry, skippedFeatures } = parseGeoJsonAoiImport(await file.text());
           if (request !== requestRef.current) return;
           const bounds = L.geoJSON(geometry).getBounds();
           onImport(geometry, [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]);
           map.fitBounds(bounds, { padding: [24, 24], maxZoom: 14 });
+          if (skippedFeatures > 0) setNotice({
+            severity: 'warning', message: t('aoiSkippedEmpty').replace('{count}', String(skippedFeatures)),
+          });
         } catch (failure) {
-          if (request === requestRef.current) setError(failure instanceof AoiImportError ? failure.translationKey : 'aoiInvalidGeoJson');
+          if (request === requestRef.current) setNotice({
+            severity: 'error', message: t(failure instanceof AoiImportError ? failure.translationKey : 'aoiInvalidGeoJson'),
+          });
         } finally {
           if (request === requestRef.current) setLoading(false);
         }
       }} />
-    <Snackbar open={error !== null} autoHideDuration={8000} onClose={() => setError(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
-      <Alert severity="error" onClose={() => setError(null)}>{error && t(error)}</Alert>
+    <Snackbar open={notice !== null} autoHideDuration={notice?.severity === 'error' ? 8000 : null}
+      onClose={() => setNotice(null)} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+      {notice ? <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.message}</Alert> : undefined}
     </Snackbar>
   </>, container);
 }

@@ -16,9 +16,52 @@ export interface InsarPair {
 
 export interface InsarResults {
   pairs: InsarPair[];
+  stacks: InsarStack[];
   examined: number;
   excluded: number;
   incomplete: boolean;
+}
+
+export interface InsarStack {
+  items: STACItem[];
+  pairs: InsarPair[];
+  satellite: string;
+  orbit: number;
+  beam: string;
+  polarizations: string[];
+}
+
+export function stackBeamModes(stack: InsarStack): string[] {
+  return [...new Set(stack.items.map(item => item.properties.beam_mode_type ?? item.properties.beam_mode)
+    .filter((mode): mode is string => typeof mode === 'string' && !!mode.trim())
+    .map(mode => mode.trim()))].sort();
+}
+
+export function groupInsarStacks(pairs: InsarPair[]): InsarStack[] {
+  const items = new Map<string, STACItem>();
+  const matches = new Map<string, Map<string, InsarPair>>();
+  for (const pair of pairs) {
+    items.set(pair.first.id, pair.first);
+    items.set(pair.second.id, pair.second);
+    for (const [first, second] of [[pair.first.id, pair.second.id], [pair.second.id, pair.first.id]]) {
+      if (!matches.has(first)) matches.set(first, new Map());
+      matches.get(first)!.set(second, pair);
+    }
+  }
+  const ordered = [...items.values()].sort((a, b) =>
+    Date.parse(String(a.properties.datetime)) - Date.parse(String(b.properties.datetime)) || a.id.localeCompare(b.id));
+  const groups: STACItem[][] = [];
+  for (const item of ordered) {
+    const group = groups.find(candidate => candidate.every(member => matches.get(item.id)?.has(member.id)));
+    if (group) group.push(item);
+    else groups.push([item]);
+  }
+  return groups.filter(group => group.length > 1).map(group => {
+    const stackPairs = group.flatMap((item, index) =>
+      group.slice(index + 1).map(other => matches.get(item.id)!.get(other.id)!));
+    const { satellite, orbit, beam, polarizations } = stackPairs[0];
+    return { items: group, pairs: stackPairs, satellite, orbit, beam, polarizations };
+  });
 }
 
 interface Candidate {

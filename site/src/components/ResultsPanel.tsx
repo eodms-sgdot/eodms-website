@@ -69,7 +69,7 @@ import ScienceIcon from "@mui/icons-material/Science";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import CopyErrorDetailsButton from "./CopyErrorDetailsButton";
-import AssetDownloadButton, { type DownloadableAsset } from "./AssetDownloadButton";
+import AssetDownloadButton from "./AssetDownloadButton";
 import { mapTooltipSlotProps } from "../utils/MapTooltip";
 import { getNaplOrderOptions, NaplHttpError, normalizeNaplSelection, submitNaplOrder, type NaplOrderOptions, type NaplOrderSelection } from "../services/NaplOrderService";
 import type { ExplorerExperience } from "../experiences";
@@ -78,10 +78,9 @@ import { getNaplCartCounts, getNaplCartItemLabel, getNaplItemLabel, loadNaplCart
 import { getEodmsCollectionNameOverride } from "../utils/CollectionDisplayName";
 import { getNaplMetadataLabel } from "../utils/QueryableFilterUtils";
 import { getThumbnailUrl } from "../utils/ItemLink";
+import { getDirectAssets } from "../utils/DirectAssets";
 import { NAPL_PRICE_LIST_URL } from "../config/support.config";
 import ItemMetadataRows from "./ItemMetadataRows";
-
-const ASSET_ROLE_ORDER = ["data", "metadata", "license"];
 
 const resultActivationHandlers = (item: STACItem, onZoom: (item: STACItem) => void) => ({
   tabIndex: 0,
@@ -96,20 +95,6 @@ const resultActivationHandlers = (item: STACItem, onZoom: (item: STACItem) => vo
     onZoom(item);
   },
 });
-
-/** Publicly downloadable files on items that have no orderable product (e.g. CEOS-ARD), data files first. */
-const getDirectAssets = (item: STACItem): DownloadableAsset[] =>
-  Object.entries(item.assets)
-    .filter(([, a]) => /^https?:\/\//.test(a.href) && !a["auth:refs"]?.length
-      && a.roles?.some(r => ASSET_ROLE_ORDER.includes(r)))
-    .map(([key, a]) => ({
-      key,
-      title: a.title || key,
-      href: a.href,
-      rank: ASSET_ROLE_ORDER.findIndex(r => a.roles?.includes(r)),
-    }))
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ key, title, href }) => ({ key, title, href }));
 
 function NaplCartThumbnail({ url, unavailable }: { url?: string; unavailable: string }) {
   const [failedUrl, setFailedUrl] = useState<string>();

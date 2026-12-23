@@ -1,13 +1,13 @@
 import { area, booleanDisjoint, booleanValid, booleanWithin, featureCollection, kinks, lineIntersect, polygon, union } from '@turf/turf';
 import { geojsonToWKT } from '@terraformer/wkt';
+import { spatialFilter } from './StacSearchUrl.ts';
 
 export const MAX_AOI_FILE_BYTES = 2 * 1024 * 1024;
 export const MAX_AOI_POSITIONS = 500;
-const MAX_ENCODED_SPATIAL_FILTER_LENGTH = 10000;
 const QGIS_CRS84_NAME = 'urn:ogc:def:crs:OGC:1.3:CRS84';
 
 export type AoiGeometry = GeoJSON.Geometry;
-export type AoiErrorKey = 'aoiInvalidGeoJson' | 'aoiUnsupportedGeometry' | 'aoiInvalidCoordinates' | 'aoiInvalidPolygon' | 'aoiTooComplex' | 'aoiSearchUrlTooLong' | 'aoiUnsupportedCrs' | 'aoiFileTooLarge';
+export type AoiErrorKey = 'aoiInvalidGeoJson' | 'aoiUnsupportedGeometry' | 'aoiInvalidCoordinates' | 'aoiInvalidPolygon' | 'aoiTooComplex' | 'aoiSearchUrlTooLong' | 'aoiUnsupportedCrs' | 'aoiFileTooLarge' | 'aoiNoUsableFeatures';
 
 export class AoiImportError extends Error {
   readonly translationKey: AoiErrorKey;
@@ -19,10 +19,11 @@ export class AoiImportError extends Error {
 }
 
 export function buildAoiSpatialFilter(geometry: AoiGeometry): string {
-  const predicates = getAoiParts(geometry).map(part => `S_INTERSECTS(geometry, ${geojsonToWKT(part)})`);
-  const filter = predicates.length === 1 ? predicates[0] : `(${predicates.join(' OR ')})`;
-  if (encodeURIComponent(filter).length > MAX_ENCODED_SPATIAL_FILTER_LENGTH) throw new AoiImportError('aoiSearchUrlTooLong');
-  return filter;
+  return spatialFilter(buildAoiSpatialPredicates(geometry));
+}
+
+export function buildAoiSpatialPredicates(geometry: AoiGeometry): string[] {
+  return getAoiParts(geometry).map(part => `S_INTERSECTS(geometry, ${geojsonToWKT(part)})`);
 }
 
 export function getAoiParts(geometry: AoiGeometry): Array<GeoJSON.Point | GeoJSON.LineString | GeoJSON.Polygon> {
@@ -36,6 +37,14 @@ export function getAoiParts(geometry: AoiGeometry): Array<GeoJSON.Point | GeoJSO
 }
 
 export function parseGeoJsonAoi(text: string): AoiGeometry {
+  return readGeoJsonAoi(text, false).geometry;
+}
+
+export function parseGeoJsonAoiImport(text: string): { geometry: AoiGeometry; skippedFeatures: number } {
+  return readGeoJsonAoi(text, true);
+}
+
+function readGeoJsonAoi(text: string, skipEmptyFeatures: boolean): { geometry: AoiGeometry; skippedFeatures: number } {
   let input: unknown;
   try {
     input = JSON.parse(text.replace(/^\uFEFF/, ''));
@@ -124,18 +133,43 @@ export function parseGeoJsonAoi(text: string): AoiGeometry {
       default: throw new AoiImportError('aoiUnsupportedGeometry');
     }
   };
-  const readFeature = (value: unknown): AoiGeometry => {
+  let skippedFeatures = 0;
+  const readFeature = (value: unknown, allowEmpty = false): AoiGeometry | null => {
     if (!value || typeof value !== 'object' || (value as Record<string, unknown>).type !== 'Feature') throw new AoiImportError('aoiInvalidGeoJson');
     const feature = value as Record<string, unknown>;
     validateCrs(feature.crs);
+    const rawGeometry = feature.geometry;
+    if (allowEmpty && rawGeometry && typeof rawGeometry === 'object') {
+      const empty = rawGeometry as Record<string, unknown>;
+      validateCrs(empty.crs);
+      const coordinateTypes = ['Point', 'MultiPoint', 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon'];
+      if ((typeof empty.type === 'string' && coordinateTypes.includes(empty.type)
+        && Array.isArray(empty.coordinates) && empty.coordinates.length === 0)
+        || (empty.type === 'GeometryCollection' && Array.isArray(empty.geometries) && empty.geometries.length === 0)) {
+        skippedFeatures += 1;
+        return null;
+      }
+    }
+    if (allowEmpty && rawGeometry === null) {
+      skippedFeatures += 1;
+      return null;
+    }
     if (feature.geometry === null) throw new AoiImportError('aoiUnsupportedGeometry');
     return readGeometry(feature.geometry);
   };
   if (!input || typeof input !== 'object') throw new AoiImportError('aoiInvalidGeoJson');
   const object = input as Record<string, unknown>;
   validateCrs(object.crs);
-  const geometry = object.type === 'FeatureCollection' ? combine(readArray(object.features).map(readFeature))
-    : object.type === 'Feature' ? readFeature(object) : readGeometry(object);
-  buildAoiSpatialFilter(geometry);
-  return geometry;
+  let geometry: AoiGeometry;
+  if (object.type === 'FeatureCollection') {
+    const geometries = readArray(object.features).map(value => readFeature(value, skipEmptyFeatures))
+      .filter((value): value is AoiGeometry => value !== null);
+    if (!geometries.length) throw new AoiImportError('aoiNoUsableFeatures');
+    geometry = combine(geometries);
+  } else {
+    const single = object.type === 'Feature' ? readFeature(object) : readGeometry(object);
+    if (!single) throw new AoiImportError('aoiNoUsableFeatures');
+    geometry = single;
+  }
+  return { geometry, skippedFeatures };
 }

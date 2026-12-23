@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { STACItem } from '../src/types.ts';
-import { findInsarPairs } from '../src/utils/InsarPairs.ts';
+import { findInsarPairs, groupInsarStacks, stackBeamModes } from '../src/utils/InsarPairs.ts';
 
 function item(id: string, start: number, properties: Record<string, unknown> = {}, x = 0): STACItem {
   return {
@@ -57,4 +57,34 @@ test('excludes missing metadata, unsupported geometry and non-definitive orbits 
   assert.equal(definitive.pairs.length, 0);
   assert.equal(definitive.excluded, 4);
   assert.throws(() => findInsarPairs(all, 101, false), /threshold/);
+});
+
+test('builds deterministic one-image-one-stack groups requiring every pair to overlap', () => {
+  const a = item('A', 1);
+  const b = item('B', 2, {}, 1);
+  const c = item('C', 3, {}, 2);
+  const d = item('D', 4, {}, 1);
+  const pairs = findInsarPairs([d, c, b, a], 50, false).pairs;
+  const ids = (input: typeof pairs) => groupInsarStacks(input).map(stack => stack.items.map(entry => entry.id));
+  assert.deepEqual(ids(pairs), [['A', 'B', 'D']]);
+  assert.deepEqual(ids([...pairs].reverse()), [['A', 'B', 'D']]);
+  const [stack] = groupInsarStacks(pairs);
+  assert.equal(stack.pairs.length, 3);
+  assert.deepEqual(ids([]), []);
+});
+
+test('includes spotlight acquisitions and reports their beam mode', () => {
+  const first = item('spot1', 1, { beam_mnemonic: 'SL1', beam_mode_type: 'Spotlight' });
+  const second = item('spot2', 2, { beam_mnemonic: 'SL1', beam_mode_type: 'Spotlight' });
+  const stacks = groupInsarStacks(findInsarPairs([first, second], 50, false).pairs);
+  assert.equal(stacks.length, 1);
+  assert.equal(stacks[0].beam, 'SL1');
+  assert.deepEqual(stackBeamModes(stacks[0]), ['Spotlight']);
+});
+
+test('orders dates by instant even when timestamps have different offsets', () => {
+  const earlier = item('earlier', 1, { datetime: '2025-01-01T01:00:00Z' });
+  const later = item('later', 1, { datetime: '2024-12-31T23:00:00-03:00' });
+  const [stack] = groupInsarStacks(findInsarPairs([earlier, later], 50, false).pairs);
+  assert.deepEqual(stack.items.map(entry => entry.id), ['earlier', 'later']);
 });

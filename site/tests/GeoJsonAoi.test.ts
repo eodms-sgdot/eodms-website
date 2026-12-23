@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { AoiImportError, buildAoiSpatialFilter, getAoiParts, MAX_AOI_POSITIONS, parseGeoJsonAoi } from '../src/utils/GeoJsonAoi.ts';
+import { AoiImportError, buildAoiSpatialFilter, getAoiParts, MAX_AOI_POSITIONS, parseGeoJsonAoi, parseGeoJsonAoiImport } from '../src/utils/GeoJsonAoi.ts';
 
 const geometry = { type: 'Polygon', coordinates: [[[-76, 45], [-75, 45], [-75, 46], [-76, 46], [-76, 45]]] };
 const rejects = (input: unknown, key: string) => assert.throws(() => parseGeoJsonAoi(JSON.stringify(input)),
@@ -71,6 +71,39 @@ test('normalizes overlapping FeatureCollection polygons into a valid union', () 
   assert.deepEqual(result, geometry);
 });
 
+test('import skips empty features with a count but rejects an empty or malformed collection', () => {
+  const feature = { type: 'Feature', properties: {}, geometry };
+  const empty = { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: [] } };
+  const missing = { type: 'Feature', properties: {}, geometry: null };
+  const result = parseGeoJsonAoiImport(JSON.stringify({ type: 'FeatureCollection', features: [feature, empty, missing] }));
+  assert.deepEqual(result.geometry, geometry);
+  assert.equal(result.skippedFeatures, 2);
+  assert.throws(() => parseGeoJsonAoiImport(JSON.stringify({ type: 'FeatureCollection', features: [empty, missing] })),
+    error => error instanceof AoiImportError && error.translationKey === 'aoiNoUsableFeatures');
+  assert.throws(() => parseGeoJsonAoiImport(JSON.stringify({ type: 'FeatureCollection', features: [feature, { type: 'Feature' }] })),
+    error => error instanceof AoiImportError && error.translationKey === 'aoiInvalidGeoJson');
+  assert.throws(() => parseGeoJsonAoiImport(JSON.stringify({ type: 'FeatureCollection', features: [feature, {
+    ...empty, crs: { type: 'name', properties: { name: 'EPSG:3857' } },
+  }] })), error => error instanceof AoiImportError && error.translationKey === 'aoiUnsupportedCrs');
+});
+
+test('imports 68 separate site polygons without losing areas', () => {
+  const features = Array.from({ length: 68 }, (_, index) => {
+    const x = Number((-150.123456 + index * 1.1).toFixed(6));
+    const y = Number((40.123456 + index * 0.1).toFixed(6));
+    const ring = [[x, y], [x + 0.04, y], [x + 0.04, y + 0.04], [x, y + 0.04], [x, y]];
+    return { type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [[ring]] } };
+  });
+  const result = parseGeoJsonAoiImport(JSON.stringify({ type: 'FeatureCollection', features: [
+    ...features, { type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [] } },
+  ] }));
+  const filter = buildAoiSpatialFilter(result.geometry);
+  assert.equal(result.skippedFeatures, 1);
+  assert.equal(getAoiParts(result.geometry).length, 68);
+  assert.ok(encodeURIComponent(filter).length > 10000);
+  assert.equal(filter.match(/S_INTERSECTS/g)?.length, 68);
+});
+
 test('imports the Ottawa sample with every geometry type, preserving mixed geometries and holes', () => {
   const text = readFileSync(new URL('../public/examples/ottawa-all-geometries.geojson', import.meta.url), 'utf8');
   const result = parseGeoJsonAoi(text);
@@ -113,7 +146,7 @@ test('enforces a total position limit across features and guards deeply nested c
   rejects(nested, 'aoiTooComplex');
 });
 
-test('reports URL length separately from vertex complexity', () => {
-  const coordinates = Array.from({ length: 200 }, (_, index) => [-75.123456789 + index / 100000, 45.123456789]);
-  rejects({ type: 'MultiPoint', coordinates }, 'aoiSearchUrlTooLong');
+test('allows large multipart geometry for chunked search', () => {
+  const coordinates = Array.from({ length: 500 }, (_, index) => [-75.123456789 + index / 100000, 45.123456789]);
+  assert.equal(getAoiParts(parseGeoJsonAoi(JSON.stringify({ type: 'MultiPoint', coordinates }))).length, 500);
 });

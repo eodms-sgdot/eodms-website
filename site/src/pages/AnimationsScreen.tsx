@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import LoaderCycle from '../components/LoaderCycle';
-import { NAPL_SEARCH_LOADERS, SEARCH_LOADERS, type SearchLoader } from '../components/searchLoaderList';
+import { INSAR_SEARCH_LOADERS, NAPL_SEARCH_LOADERS, SEARCH_LOADERS, type SearchLoader } from '../components/searchLoaderList';
 
 const PANEL_SX = {
   display: 'flex',
@@ -69,6 +69,7 @@ export default function AnimationsScreen({ isEmbedded = false }: { isEmbedded?: 
       <Typography variant="h5">Search animations</Typography>
       <LoaderSet title="EODMS" loaders={SEARCH_LOADERS} />
       <LoaderSet title="NAPL" loaders={NAPL_SEARCH_LOADERS} />
+      <LoaderSet title="InSAR Stacks" loaders={INSAR_SEARCH_LOADERS} />
     </Box>
   );
 }

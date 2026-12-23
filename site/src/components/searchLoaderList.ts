@@ -4,6 +4,7 @@ import AuroraLoader from './AuroraLoader';
 import RiverLoader from './RiverLoader';
 import IceLoader from './IceLoader';
 import AirPhotoLoader from './AirPhotoLoader';
+import InsarDeformationLoader from './InsarDeformationLoader';
 
 export interface SearchLoader {
   name: string;
@@ -19,4 +20,8 @@ export const SEARCH_LOADERS: SearchLoader[] = [
 
 export const NAPL_SEARCH_LOADERS: SearchLoader[] = [
   { name: 'Air photo survey', Loader: AirPhotoLoader },
+];
+
+export const INSAR_SEARCH_LOADERS: SearchLoader[] = [
+  { name: 'Ground deformation', Loader: InsarDeformationLoader },
 ];

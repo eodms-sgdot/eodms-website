@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { customDateRange } from '../src/utils/PartialDates.ts';
-import { buildStacSearchUrl, formatStacSearchUrlForCopy } from '../src/utils/StacSearchUrl.ts';
+import { buildStacSearchUrl, buildStacSearchUrls, formatStacSearchUrlForCopy, MAX_SEARCH_URL_LENGTH, SearchUrlTooLongError } from '../src/utils/StacSearchUrl.ts';
 import { isCollectionSelected, toggleCollectionSelection } from '../src/utils/CollectionSelection.ts';
 import type { STACCollection } from '../src/types.ts';
 
@@ -9,6 +9,30 @@ process.env.TZ = 'UTC';
 
 const spatialFilter = 'S_INTERSECTS(geometry, POINT(-75 45))';
 const datetime = customDateRange('2005', '2006');
+
+test('splits spatial predicates into bounded URLs while preserving all search criteria', () => {
+  const predicates = Array.from({ length: 68 }, (_, index) =>
+    `S_INTERSECTS(geometry, POINT(${index} 45)) AND name = '${'x'.repeat(100)}'`);
+  const params = { collections: ['RCMImageProducts'], limit: 50, datetime, filter: 'beam = 1 OR beam = 2',
+    sortby: '-datetime', spatialPredicates: predicates };
+  const urls = buildStacSearchUrls('/stac', params, true, true, 'http://localhost/');
+  assert.ok(urls.length > 1);
+  const filters = urls.map(value => {
+    assert.ok(value.length <= MAX_SEARCH_URL_LENGTH);
+    const url = new URL(value);
+    assert.equal(url.searchParams.get('datetime'), datetime);
+    assert.equal(url.searchParams.get('sortby'), '-datetime');
+    assert.equal(url.searchParams.get('collections'), 'RCMImageProducts');
+    const filter = url.searchParams.get('filter')!;
+    assert.match(filter, /^\(beam = 1 OR beam = 2\) AND /);
+    return filter;
+  });
+  for (const predicate of predicates) assert.equal(filters.filter(filter => filter.includes(predicate)).length, 1);
+  assert.throws(() => buildStacSearchUrls('/stac', { ...params, spatialPredicates: ['x'.repeat(4000)] },
+    true, true, 'http://localhost/'), SearchUrlTooLongError);
+  assert.equal(buildStacSearchUrls('/stac', { ...params, filter: 'x'.repeat(4000), spatialPredicates: undefined },
+    true, true, 'http://localhost/').length, 1);
+});
 
 test('copied URLs are readable while retaining special characters in query values', () => {
   const filter = "(open_data = TRUE AND aerial-photo:scale = 7000) AND name = 'A&B+C#D%'";

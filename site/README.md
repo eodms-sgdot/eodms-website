@@ -94,24 +94,42 @@ search from `insar.html`; the normal app remains at `index.html`. One
 `npm run build` emits all three HTML entry points and their shared assets in
 `dist`, so deployments can publish the build output as a single unit.
 
-### InSAR candidate pairs
+### InSAR Stacks
 
-Open `insar.html` directly for the InSAR page. It searches only RCM Image
+Open `insar.html` directly for InSAR Stacks. It searches only RCM Image
 Products, using the existing AOI, dates and collection filters, and requires
 SLC products. Set the minimum footprint overlap (default 50%); definitive
 orbits are required by default and can be turned off. The overlap is intersection area divided by the
 larger product footprint's area, not AOI coverage.
+During searches, an illustrative deformation animation appears with a cancel button.
 
-Pairs require the same satellite, relative orbit, orbit direction, beam
-mnemonic and set of polarizations, and different acquisition times. Select
-either sibling in a grouped pair to check both products for the map and
-download controls. Switch between cards and a sortable table using the
-results header; both views keep each pair together and show its overlap and
-time separation. Table sorting orders pairs by the first product. Pagination
-and select-all operate on pairs shown on the current page.
-The InSAR results panel is separate from the EODMS results panel.
-These are candidates, not a guarantee of interferometric compatibility.
-ScanSAR acquisition-grid matching and stack construction are not implemented.
+The results summarize candidate stacks for the current search area, including
+image counts, date ranges, reported beam modes, beam mnemonic, polarization,
+relative orbit and satellite. Spotlight is included when its products meet
+the same criteria as other modes. A stack requires the same satellite, relative
+orbit, orbit direction, beam mnemonic and set of polarizations; every pair must
+have different acquisition times and satisfy the overlap threshold.
+
+Products are processed in chronological order (with ID as a tie-breaker) and
+assigned to the first stack whose members all match, or to a new group. Only
+groups of at least two images are shown. Each product belongs to at most one
+stack, so alternative valid combinations can be omitted. The unassigned count
+includes eligible products without a partner and products left in singleton
+groups. Stack numbers are local to the search and may change with its results.
+Stack summaries can show multiple reported beam modes when their records differ;
+missing modes are not inferred.
+
+Stacks appear as collapsible groups in the card and table views. Each image
+appears once within its stack and can be individually selected, inspected or
+shown on the map; the stack checkbox selects or clears the entire group.
+Stack headers include the minimum pairwise overlap. Pagination and select-all
+operate on whole stacks on the current page; table sorting orders images within
+each stack. The stack summary can be exported as CSV with product IDs; the
+existing GeoJSON and CSV product exports remain available. Search uses the
+existing single AOI, including GeoJSON import, rather than independent named
+sites. The InSAR results panel is separate from the EODMS results panel. These
+are candidates, not a guarantee of interferometric compatibility. ScanSAR
+acquisition-grid matching is not implemented.
 
 The browser examines at most five pages and 250 products. It reports when more
 products may exist, and counts unique records excluded because required fields
@@ -130,6 +148,9 @@ underlying HTTP or network error details. The notification stays visible until
 dismissed so the details can be opened.
 
 Signed-in EODMS users can track prepared downloads in the Downloads panel.
+The `thumbnail` and `metafile` assets alone do not enable a direct download.
+When another downloadable asset is available, both are included in the download
+menu as well as being accessible from the result thumbnail and metadata views.
 For results with multiple public assets, the download menu can save all listed
 files to a chosen folder in browsers supporting the File System Access API.
 Files are streamed one at a time; the operation stops rather than replacing an
@@ -281,11 +302,19 @@ The import replaces the current AOI and fits the map to the result.
 Importing does not execute a search. Imported AOIs support the existing edit and
 delete controls and survive basemap projection changes.
 
-Search and Copy Search URL use CQL2 `S_INTERSECTS(geometry, <WKT>)` predicates for
+Search uses CQL2 `S_INTERSECTS(geometry, <WKT>)` predicates for
 the actual imported geometry, not its bounding box. Multiple parts are joined
 with a parenthesized `OR`: results may intersect any imported point, line, or
 polygon. The API rejects GeometryCollection WKT literals, so these are expanded
-into individual predicates. Imported points and lines are not buffered.
+into individual predicates. Large spatial searches are automatically split into
+GET requests with URLs of at most 3,500 characters, and results are combined and
+deduplicated by collection and item ID. Each request uses the same dates, filters
+and sort settings. Date-sorted results are merged across requests; unsorted
+results are interleaved. The total matched count is unknown for split searches.
+Copy Search URL is unavailable when multiple requests are required. A single
+geometry or non-spatial criteria that cannot fit in one request are rejected
+with an error; server or proxy limits may be lower than the client limit.
+Imported points and lines are not buffered.
 Selecting a location or drawing
 a rectangle replaces the imported AOI with the existing bounding-box workflow.
 Only the geometry is sent when searching; the source file and its properties are
@@ -295,17 +324,17 @@ Files are limited to 2 MiB and 500 input positions in total across all features,
 including polygon holes and repeated ring-closing coordinates. Nested geometry
 collections are limited to 16 levels. The 500-position cap is a conservative
 starting point for main-thread topology checks and Leaflet editing, not a
-guarantee of a particular device's performance. A separate 10,000-character limit
-on the URL-encoded spatial filter applies because searches currently use GET URLs;
-high-precision coordinates or many separate parts can reach it before 500 positions.
-Detailed
+guarantee of a particular device's performance. FeatureCollections with some empty or null
+geometries import the non-empty features with a warning and a skipped count;
+collections without usable features are rejected. Feature properties, including
+site names, are not retained, and results are not grouped by site. Detailed
 geometries must be simplified before import; there is no silent simplification.
 Malformed JSON, unsupported geometry, unsupported CRS declarations, invalid
 coordinates, open or self-intersecting rings, and invalid holes are rejected
 without replacing the active AOI. The legacy QGIS OGC:CRS84 declaration is
 accepted; projected datasets must be reprojected to WGS84 longitude/latitude.
-Empty/null geometries, KML, shapefiles, GeoPackage, and reprojection are not
-included. The mixed example is available at
+Standalone empty/null geometries, KML, shapefiles, GeoPackage, and reprojection
+are not included. The mixed example is available at
 `public/examples/ottawa-all-geometries.geojson`.
 
 Run `node --test tests/GeoJsonAoi.test.ts` for import-validation regression tests.

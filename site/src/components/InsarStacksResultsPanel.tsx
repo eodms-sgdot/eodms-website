@@ -27,15 +27,16 @@ import { appDesign } from '../theme';
 import type { STACCollection, STACItem } from '../types';
 import { getEodmsCollectionNameOverride } from '../utils/CollectionDisplayName';
 import { getThumbnailUrl } from '../utils/ItemLink';
+import { getDirectAssets } from '../utils/DirectAssets';
 import { mapTooltipSlotProps } from '../utils/MapTooltip';
 import { getNaplMetadataLabel } from '../utils/QueryableFilterUtils';
-import type { InsarPair, InsarResults as InsarResultData } from '../utils/InsarPairs';
-import AssetDownloadButton, { type DownloadableAsset } from './AssetDownloadButton';
-import InsarResults from './InsarResults';
+import { stackBeamModes, type InsarResults as InsarResultData } from '../utils/InsarPairs';
+import AssetDownloadButton from './AssetDownloadButton';
+import InsarStacksResults from './InsarStacksResults';
 import ItemMetadataRows from './ItemMetadataRows';
 import PanelHeader, { DialogPanelHeader } from './PanelHeader';
 
-interface InsarResultsPanelProps {
+interface InsarStacksResultsPanelProps {
   results: STACItem[];
   collections: STACCollection[];
   pairResults: InsarResultData | null;
@@ -52,7 +53,7 @@ interface InsarResultsPanelProps {
   onClose: () => void;
   onClear: () => void;
   onCancel: () => void;
-  onSelect: (pair: InsarPair, selected: boolean) => void;
+  onSelect: (item: STACItem) => void;
   onSelectPage: (items: STACItem[], selected: boolean) => void;
   onClearCart: () => void;
   onZoom: (item: STACItem) => void;
@@ -60,19 +61,6 @@ interface InsarResultsPanelProps {
   onToggleThumbnail: (id: string, url: string | undefined) => void;
   onRemovePageThumbnails: (items: STACItem[]) => void;
 }
-
-const directAssets = (item: STACItem): DownloadableAsset[] => {
-  const roles = ['data', 'metadata', 'license'];
-  return Object.entries(item.assets)
-    .filter(([, asset]) => /^https?:\/\//.test(asset.href) && !asset['auth:refs']?.length
-      && asset.roles?.some(role => roles.includes(role)))
-    .map(([key, asset]) => ({
-      key, title: asset.title || key, href: asset.href,
-      rank: roles.findIndex(role => asset.roles?.includes(role)),
-    }))
-    .sort((a, b) => a.rank - b.rank)
-    .map(({ key, title, href }) => ({ key, title, href }));
-};
 
 function downloadFile(content: string, filename: string, type: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -96,11 +84,11 @@ function openAvailableDownload(downloadUrl: string | undefined) {
   return true;
 }
 
-export default function InsarResultsPanel({
+export default function InsarStacksResultsPanel({
   results, collections, pairResults, busy, progress, error, open, compactMobileDrawer, selected,
   focusedItem, hoveredItem, mapActionTarget, activeThumbnails, onClose, onClear, onCancel, onSelect,
   onSelectPage, onClearCart, onZoom, onHoverItem, onToggleThumbnail, onRemovePageThumbnails,
-}: InsarResultsPanelProps) {
+}: InsarStacksResultsPanelProps) {
   const { t, language, stacEndpoint, username, orders, isOrderingSupported, triggerNewOrder, expireOrder } = useContext(AppContext)!;
   const theme = useTheme();
   const [view, setView] = useState<'cards' | 'table'>('cards');
@@ -171,7 +159,7 @@ export default function InsarResultsPanel({
     }
   };
   const renderActions = (item: STACItem, tooltipSlotProps?: TooltipProps['slotProps']) => {
-    const assets = item.assets.product ? [] : directAssets(item);
+    const assets = item.assets.product ? [] : getDirectAssets(item);
     const product = item.assets.product;
     const order = orders.find(entry => entry.itemIds?.includes(item.id));
     let action = null;
@@ -272,6 +260,29 @@ export default function InsarResultsPanel({
       showError(t('errorExportResults'));
     }
   };
+  const exportStacks = () => {
+    if (!pairResults) return;
+    try {
+      const quote = (value: string | number) => {
+        const text = String(value);
+        const safe = /^[\s]*[=+\-@]/.test(text) ? `'${text}` : text;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const rows = [
+        ['stack', 'image_count', 'first_date', 'last_date', 'beam_mode', 'beam_mnemonic', 'polarizations', 'relative_orbit', 'orbit_direction', 'satellite', 'product_ids'],
+        ...pairResults.stacks.map((stack, index) => [
+          index + 1, stack.items.length, String(stack.items[0].properties.datetime),
+          String(stack.items[stack.items.length - 1].properties.datetime), stackBeamModes(stack).join('; '), stack.beam,
+          stack.polarizations.join('; '), stack.orbit, String(stack.items[0].properties['sat:orbit_state']),
+          stack.satellite, stack.items.map(item => item.id).join('; '),
+        ]),
+      ];
+      downloadFile(rows.map(row => row.map(quote).join(',')).join('\n'), 'insarstacks.csv', 'text/csv;charset=utf-8');
+    } catch (exportError) {
+      console.error('Stack export failed:', exportError);
+      showError(t('errorExportResults'));
+    }
+  };
   const copyMetadata = async (item: STACItem) => {
     try {
       const json = JSON.stringify(item, null, 2);
@@ -308,7 +319,7 @@ export default function InsarResultsPanel({
     <PanelHeader compactMobileDrawer={compactMobileDrawer}>
       <Typography variant="h6">{t('results')}</Typography>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexShrink: 0 }}>
-        <ToggleButtonGroup exclusive size="small" value={view} disabled={busy || !pairResults?.pairs.length}
+        <ToggleButtonGroup exclusive size="small" value={view} disabled={busy || !pairResults?.stacks.length}
           onChange={(_, next: 'cards' | 'table' | null) => { if (next === 'cards' || next === 'table') setView(next); }}
           sx={{ '& .MuiToggleButton-root': { color: 'inherit', borderColor: alpha(theme.palette.primary.contrastText, 0.5), py: 0.25 },
             '& .Mui-selected': { bgcolor: `${alpha(theme.palette.primary.contrastText, 0.25)} !important` },
@@ -341,17 +352,17 @@ export default function InsarResultsPanel({
     </Box>}
     <Box sx={{ overflowY: 'auto', flexGrow: 1,
       ...(compactMobileDrawer && { '@media (max-height: 500px)': { overflowY: 'visible', flexGrow: 0 } }) }}>
-      <InsarResults key={pairResults ? 'complete' : 'pending'} results={pairResults} busy={busy} progress={progress} error={error}
+      <InsarStacksResults key={pairResults ? 'complete' : 'pending'} results={pairResults} busy={busy} progress={progress} error={error}
         view={view} expanded={expanded} onCloseExpanded={() => setExpandedResult(null)} selected={selected}
         onSelect={onSelect} onSelectPage={onSelectPage} onMetadata={setMetadata} onCancel={onCancel} onZoom={onZoom}
         hoveredItem={hoveredItem} focusedItem={focusedItem} onHoverItem={onHoverItem} activeThumbnails={activeThumbnails}
         onToggleThumbnail={toggleThumbnail} onRemovePageThumbnails={onRemovePageThumbnails} thumbnailUrl={thumbnailUrl}
         collectionName={collectionName} renderActions={item => renderActions(item)} compactMobileDrawer={compactMobileDrawer}
-        onExport={setExportMenu} />
+        onExport={setExportMenu} onExportStacks={exportStacks} />
     </Box>
-    <Dialog open={!!metadata} onClose={() => setMetadata(null)} maxWidth="md" fullWidth aria-labelledby="insar-metadata-title">
-      <DialogPanelHeader id="insar-metadata-heading">
-        <Box component="span" id="insar-metadata-title">{t('itemMetadata')}</Box>
+    <Dialog open={!!metadata} onClose={() => setMetadata(null)} maxWidth="md" fullWidth aria-labelledby="insarstacks-metadata-title">
+      <DialogPanelHeader id="insarstacks-metadata-heading">
+        <Box component="span" id="insarstacks-metadata-title">{t('itemMetadata')}</Box>
         <Box sx={{ display: 'flex' }}>
           {metadata && <Tooltip title={t('copyStacJsonTooltip')}><IconButton aria-label={t('copyStacJsonAction')}
             onClick={() => void copyMetadata(metadata)} sx={{ color: 'inherit', width: 44, height: 44 }}><ContentCopyIcon /></IconButton></Tooltip>}

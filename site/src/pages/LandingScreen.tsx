@@ -18,7 +18,7 @@ import { AppContext } from '../AppContext';
 import StacMap from '../components/StacMap';
 import SearchPanel from '../components/SearchPanel';
 import ResultsPanel from '../components/ResultsPanel';
-import InsarResultsPanel from '../components/InsarResultsPanel';
+import InsarStacksResultsPanel from '../components/InsarStacksResultsPanel';
 import AuthPanel from '../components/AuthPanel';
 import TermsOfUseDialog from '../components/TermsOfUseDialog';
 import InteractiveTour, { type TourStep } from '../components/InteractiveTour';
@@ -53,11 +53,12 @@ import axios from 'axios';
 import type { ExplorerExperience } from '../experiences';
 import { SkyBar } from '../components/OrbitCharm';
 import LoaderCycle from '../components/LoaderCycle';
-import { NAPL_SEARCH_LOADERS, SEARCH_LOADERS } from '../components/searchLoaderList';
+import { INSAR_SEARCH_LOADERS, NAPL_SEARCH_LOADERS, SEARCH_LOADERS } from '../components/searchLoaderList';
 import Blind from '../components/Blind';
 import { BlindContainerContext } from '../components/BlindContainerContext';
 import { isStagingEndpoint } from '../utils/StagingUtils';
-import { AoiImportError, buildAoiSpatialFilter, type AoiGeometry } from '../utils/GeoJsonAoi';
+import { AoiImportError, buildAoiSpatialPredicates, type AoiGeometry } from '../utils/GeoJsonAoi';
+import { SearchUrlTooLongError } from '../utils/StacSearchUrl';
 import { readItemLink } from '../utils/ItemLink';
 import { MOBILE_DRAWER_SHADOW, MOBILE_DRAWER_Z_INDEX, TOP_TUCK_SHADOW } from '../utils/panelStyles';
 import AssetFolderDownloadProvider from '../components/AssetFolderDownloadProvider';
@@ -67,7 +68,7 @@ import { appDesign } from '../theme';
 import type { Theme } from '@mui/material/styles';
 import { getSearchErrorDetails } from '../utils/HttpErrorDetails';
 import type { TranslationKey } from '../i18n';
-import { findInsarPairs, type InsarPair, type InsarResults } from '../utils/InsarPairs';
+import { findInsarPairs, groupInsarStacks, type InsarResults } from '../utils/InsarPairs';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -303,7 +304,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
 
   // Auto-start tour if coming from cleared data or visiting #/tour
   useEffect(() => {
-    if (experience.id === 'insar') return;
+    if (experience.id === 'insarstacks') return;
     if (searchParams.get('tour') === 'start') {
       searchParams.delete('tour');
       setSearchParams(searchParams);
@@ -754,9 +755,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         : '';
       
       // Use unified spatial filter approach: convert bbox to geometry filter for consistency
-      let spatialFilter = '';
       if (searchGeometry) {
-        spatialFilter = buildAoiSpatialFilter(searchGeometry);
+        params.spatialPredicates = buildAoiSpatialPredicates(searchGeometry);
       } else if (searchBbox) {
         const [west, south, east, north] = searchBbox;
         const bboxGeometry: AoiGeometry = {
@@ -769,10 +769,10 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             [west, south]
           ]]
         };
-        spatialFilter = buildAoiSpatialFilter(bboxGeometry);
+        params.spatialPredicates = buildAoiSpatialPredicates(bboxGeometry);
       }
       
-      const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplThumbnailFilter, naplOpenDataFilter, spatialFilter].filter(Boolean).join(' AND ');
+      const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplThumbnailFilter, naplOpenDataFilter].filter(Boolean).join(' AND ');
       if (filtersText) params.filter = filtersText;
       return { params, geometryValidityCollectionIds, queryablesByCollection };
   };
@@ -808,8 +808,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     } catch (e) {
       if (requestId !== searchRequestId.current) return;
       if (axios.isCancel(e)) return;
-      setSearchError(e instanceof DateSearchError || e instanceof AoiImportError || e instanceof NumericRangeError
-        ? { message: t(e.translationKey) } : searchFetchError(e, t));
+      setSearchError(e instanceof SearchUrlTooLongError ? { message: t('aoiSearchUrlTooLong') }
+        : e instanceof DateSearchError || e instanceof AoiImportError || e instanceof NumericRangeError
+          ? { message: t(e.translationKey) } : searchFetchError(e, t));
       setSearchResults([]);
     } finally {
       if (requestId === searchRequestId.current) setIsSearching(false);
@@ -889,6 +890,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     clearSearchResults();
     setSearchError(null);
     setInsarBusy(true);
+    setSearchAnimation(previous => previous + 1);
     showRightPanel(true);
     try {
       const collections = collectionStore.getSnapshot();
@@ -907,8 +909,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       await new Promise(resolve => window.setTimeout(resolve, 0));
       if (requestId !== searchRequestId.current) return;
       const matches = findInsarPairs(loaded.items, minimumOverlap, definitiveOnly);
-      setInsarResults({ ...matches, incomplete: loaded.incomplete });
-      const items = [...new Map(matches.pairs.flatMap(pair => [pair.first, pair.second]).map(item => [item.id, item])).values()];
+      const stacks = groupInsarStacks(matches.pairs);
+      setInsarResults({ ...matches, stacks, incomplete: loaded.incomplete });
+      const items = stacks.flatMap(stack => stack.items);
       setSearchResults(items);
       setLoadedResults(items);
       setMapResults(items);
@@ -917,17 +920,12 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       if (extent) setZoomBounds(extent);
     } catch (error) {
       if (requestId !== searchRequestId.current || axios.isCancel(error)) return;
-      setInsarError(error instanceof DateSearchError || error instanceof AoiImportError || error instanceof NumericRangeError
-        ? t(error.translationKey) : `${t('insarSearchFailed')} ${getSearchErrorDetails(error)}`);
+      setInsarError(error instanceof SearchUrlTooLongError ? t('aoiSearchUrlTooLong')
+        : error instanceof DateSearchError || error instanceof AoiImportError || error instanceof NumericRangeError
+          ? t(error.translationKey) : `${t('insarSearchFailed')} ${getSearchErrorDetails(error)}`);
     } finally {
       if (requestId === searchRequestId.current) setInsarBusy(false);
     }
-  };
-
-  const selectInsarPair = (pair: InsarPair, selected: boolean) => {
-    const items = [pair.first, pair.second];
-    handleSetPageSelection(items, selected);
-    if (selected) setZoomBounds(getItemsExtent(items));
   };
 
   // Tour demo search: select specified collection and search with specified time range
@@ -979,12 +977,20 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     try {
       prepared = await prepareSearch(getCurrentSearchBbox(), aoiGeometry ?? undefined);
     } catch (error) {
-      throw new Error(error instanceof DateSearchError || error instanceof AoiImportError || error instanceof NumericRangeError ? t(error.translationKey) : t('errorFetch'), { cause: error });
+      throw new Error(error instanceof SearchUrlTooLongError ? t('aoiSearchUrlTooLong')
+        : error instanceof DateSearchError || error instanceof AoiImportError || error instanceof NumericRangeError
+          ? t(error.translationKey) : t('errorFetch'), { cause: error });
     }
     if (!prepared) throw new Error(t('errorSelectCollection'));
-    const url = await searchService.getSearchUrl(prepared.params);
+    let urls: string[];
+    try {
+      urls = await searchService.getSearchUrls(prepared.params);
+    } catch (error) {
+      throw new Error(error instanceof SearchUrlTooLongError ? t('aoiSearchUrlTooLong') : t('errorFetch'), { cause: error });
+    }
     if (criteria !== currentSearchCriteria.current || revision !== searchDates.getSnapshot().revision || panelRevision !== criteriaRevision.current) throw new Error(t('searchCriteriaChanged'));
-    return url;
+    if (urls.length !== 1) throw new Error(t('searchMultipleUrls'));
+    return urls[0];
   };
 
   const [openBlind, setOpenBlind] = useState<'downloads' | 'preferences' | 'processing' | 'resources' | null>(null);
@@ -1088,8 +1094,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             maxWidth: isMobile ? undefined : 'min(38vw, 420px)', overflowWrap: 'anywhere',
           }}>
             {isMobile
-              ? experience.id === 'napl' ? t('naplTitle') : experience.id === 'insar' ? 'InSAR' : 'EODMS'
-              : t(experience.id === 'napl' ? 'naplWelcomeTitle' : experience.id === 'insar' ? 'insarTitle' : 'eodmsBrandTitle')}
+              ? experience.id === 'napl' ? t('naplTitle') : experience.id === 'insarstacks' ? t('insarTitle') : 'EODMS'
+              : t(experience.id === 'napl' ? 'naplWelcomeTitle' : experience.id === 'insarstacks' ? 'insarTitle' : 'eodmsBrandTitle')}
           </Typography>
           <Chip
             label="BETA"
@@ -1249,7 +1255,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               <ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('preferences')}</ListItemText>
             </MenuItem>
-            {experience.id !== 'insar' && <MenuItem onClick={() => { setOverflowAnchor(null); handleStartTour(); }}>
+            {experience.id !== 'insarstacks' && <MenuItem onClick={() => { setOverflowAnchor(null); handleStartTour(); }}>
               <ListItemIcon><GuidanceIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('takeTour')}</ListItemText>
             </MenuItem>}
@@ -1325,7 +1331,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         <SkyBar />
       </AppBar>
 
-      <LoadingMask loading={isSearching} backdropOpacity={0.7} indicator={isSearching ? <LoaderCycle loaders={experience.id === 'napl' ? NAPL_SEARCH_LOADERS : SEARCH_LOADERS} start={searchAnimation} /> : undefined} onCancel={cancelSearch} cancelText={t('cancel')}>
+      <LoadingMask loading={isSearching || insarBusy} backdropOpacity={0.7} indicator={isSearching || insarBusy ? <LoaderCycle loaders={experience.id === 'insarstacks' ? INSAR_SEARCH_LOADERS : experience.id === 'napl' ? NAPL_SEARCH_LOADERS : SEARCH_LOADERS} start={searchAnimation} /> : undefined} onCancel={insarBusy ? cancelInsar : cancelSearch} cancelText={t('cancel')}>
         <Box ref={setContentEl} sx={{
           display: 'flex', flexGrow: 1, overflow: 'hidden', position: 'relative',
           flexDirection: isMobile ? 'column' : 'row', minHeight: 0,
@@ -1346,9 +1352,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               startDate={searchDates.getSnapshot().start} setStartDate={value => updateSearchDate('start', value)}
               endDate={searchDates.getSnapshot().end} setEndDate={value => updateSearchDate('end', value)}
               supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortStore={sortStore} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
-              onSearchInsar={experience.id === 'insar' ? () => void searchInsar(Number(insarOverlap), insarDefinitive) : undefined}
-              insarMode={experience.id === 'insar'}
-              insarSettings={experience.id === 'insar' ? {
+              onSearchInsar={experience.id === 'insarstacks' ? () => void searchInsar(Number(insarOverlap), insarDefinitive) : undefined}
+              insarMode={experience.id === 'insarstacks'}
+              insarSettings={experience.id === 'insarstacks' ? {
                 overlap: insarOverlap, definitiveOnly: insarDefinitive, busy: insarBusy,
                 onOverlapChange: value => { setInsarOverlap(value); resetSearch(); },
                 onDefinitiveChange: value => { setInsarDefinitive(value); resetSearch(); },
@@ -1398,7 +1404,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               onMapActionTargetChange={handleMapActionTargetChange}
               mapCornerControls={
                 <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderRadius: 1, boxShadow: 2 }}>
-                  {experience.id !== 'insar' && <Tooltip title={t('takeTour')}>
+                  {experience.id !== 'insarstacks' && <Tooltip title={t('takeTour')}>
                     <IconButton aria-label={t('takeTour')} onClick={handleStartTour} sx={{ ...barButtonSx(tourActive), width: appDesign.controlSize, height: appDesign.controlSize, ...mapFocusSx }}>
                       <GuidanceIcon fontSize="small" />
                     </IconButton>
@@ -1475,13 +1481,13 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             order: 1, width: '100%', height: rightOpen ? '65%' : 0, flexShrink: 0, minHeight: 0, position: 'relative', zIndex: MOBILE_DRAWER_Z_INDEX,
             '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: MOBILE_DRAWER_SHADOW },
           } : { width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
-            {experience.id === 'insar' && !(itemLink?.kind === 'item' && searchResults.length > 0 && !insarResults) ? (
-              <InsarResultsPanel results={searchResults} collections={allCollections}
+            {experience.id === 'insarstacks' && !(itemLink?.kind === 'item' && searchResults.length > 0 && !insarResults) ? (
+              <InsarStacksResultsPanel results={searchResults} collections={allCollections}
                 pairResults={insarResults} busy={insarBusy} progress={insarProgress} error={insarError}
                 open={rightOpen} compactMobileDrawer={isMobile} selected={selectedFootprints}
                 focusedItem={focusedItem} hoveredItem={hoveredItem} mapActionTarget={mapActionTarget}
                 activeThumbnails={activeThumbnails} onClose={() => showRightPanel(false)} onClear={handleOnResultsClear}
-                onCancel={cancelInsar} onSelect={selectInsarPair} onSelectPage={handleSetPageSelection}
+                onCancel={cancelInsar} onSelect={handleToggleFootprint} onSelectPage={handleSetPageSelection}
                 onClearCart={() => {
                   setFocusedItem(previous => previous && selectedFootprints.has(previous) ? null : previous);
                   setSelectedFootprints(new Set());

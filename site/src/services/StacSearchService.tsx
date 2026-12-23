@@ -1,6 +1,6 @@
 import axios from "axios";
 import type { STACItem } from "../types";
-import { buildStacSearchUrl, type StacSearchParams } from "../utils/StacSearchUrl";
+import { buildStacSearchUrls, type StacSearchParams } from "../utils/StacSearchUrl";
 import { buildItemUrl } from "../utils/ItemLink";
 export type { StacSearchParams } from "../utils/StacSearchUrl";
 
@@ -18,6 +18,24 @@ interface CachedPage {
   items: STACItem[];
   nextUrl: string | null;
   numberMatched: number | null;
+  hasNext?: boolean;
+}
+
+interface ChunkCursor {
+  initialUrl: string;
+  nextUrl: string | null;
+  started: boolean;
+  items: STACItem[];
+  offset: number;
+  visited: Set<string>;
+}
+
+interface ChunkState {
+  cursors: ChunkCursor[];
+  seen: Set<string>;
+  nextChunk: number;
+  pageSize: number;
+  sort: 'asc' | 'desc' | null;
 }
 
 /**
@@ -34,6 +52,7 @@ export class StacSearchService {
   private _searchSupportPromise: Promise<void>;
   private abortController: AbortController | null = null;
   private searchRequestId = 0;
+  private chunks: ChunkState | null = null;
 
   constructor(stacEndpoint: string, onSortingSupportResolved?: (supports: boolean) => void, 
       onSearchSupportResolved?: (supports: boolean) => void) {
@@ -114,7 +133,7 @@ export class StacSearchService {
       ...cached,
       currentPage: page,
       totalDiscoveredPages: this.pages.length,
-      hasNext: !!cached.nextUrl,
+      hasNext: cached.hasNext ?? !!cached.nextUrl,
       hasPrevious: page > 1,
     };
   }
@@ -123,10 +142,68 @@ export class StacSearchService {
    * Starts a new search, resetting all paging state.
    */
   async getSearchUrl(params: StacSearchParams): Promise<string> {
+    const urls = await this.getSearchUrls(params);
+    if (urls.length !== 1) throw new Error('Search requires multiple URLs');
+    return urls[0];
+  }
+
+  async getSearchUrls(params: StacSearchParams): Promise<string[]> {
     await this._sortingSupportPromise;
     await this._searchSupportPromise;
-    const url = buildStacSearchUrl(this.stacEndpoint, params, this.supportsSearch, this.supportsSorting);
-    return new URL(url, window.location.href).href;
+    return buildStacSearchUrls(this.stacEndpoint, params, this.supportsSearch, this.supportsSorting, window.location.href);
+  }
+
+  private async chunkPage(state: ChunkState, limit: number, headers: Record<string, string>, requestId: number) {
+    const checkCurrent = () => {
+      if (requestId !== this.searchRequestId) throw new axios.CanceledError();
+    };
+    const draft: ChunkState = {
+      ...state, seen: new Set(state.seen),
+      cursors: state.cursors.map(cursor => ({ ...cursor, visited: new Set(cursor.visited) })),
+    };
+    const loadHead = async (cursor: ChunkCursor) => {
+      while (cursor.offset >= cursor.items.length && (!cursor.started || cursor.nextUrl)) {
+        const url = cursor.started ? cursor.nextUrl : cursor.initialUrl;
+        if (!url || cursor.visited.has(url)) throw new Error('Search pagination returned a repeated URL');
+        const page = await this.fetch(url, headers, requestId);
+        cursor.visited.add(url);
+        cursor.started = true;
+        cursor.nextUrl = page.nextUrl;
+        cursor.items = page.items;
+        cursor.offset = 0;
+      }
+    };
+    const items: STACItem[] = [];
+    while (items.length < limit) {
+      checkCurrent();
+      for (const cursor of draft.cursors) {
+        await loadHead(cursor);
+        checkCurrent();
+      }
+      const available = draft.cursors.map((cursor, index) => ({ cursor, index }))
+        .filter(({ cursor }) => cursor.offset < cursor.items.length);
+      if (!available.length) break;
+      let chosen = available.find(({ index }) => index >= draft.nextChunk) ?? available[0];
+      if (draft.sort) {
+        const timestamp = (item: STACItem) => Date.parse(String(item.properties?.datetime ?? ''));
+        for (const candidate of available) {
+          const current = timestamp(chosen.cursor.items[chosen.cursor.offset]);
+          const next = timestamp(candidate.cursor.items[candidate.cursor.offset]);
+          if ((!Number.isFinite(current) && Number.isFinite(next))
+            || (Number.isFinite(current) && Number.isFinite(next)
+              && (draft.sort === 'asc' ? next < current : next > current))) chosen = candidate;
+        }
+        checkCurrent();
+      }
+      draft.nextChunk = (chosen.index + 1) % draft.cursors.length;
+      const item = chosen.cursor.items[chosen.cursor.offset++];
+      const key = JSON.stringify([item.collection, item.id]);
+      if (draft.seen.has(key)) continue;
+      draft.seen.add(key);
+      items.push(item);
+    }
+    const hasNext = draft.cursors.some(cursor => cursor.offset < cursor.items.length || !cursor.started || !!cursor.nextUrl);
+    return { state: draft, page: { items, nextUrl: null, numberMatched: null, hasNext } };
   }
 
   async search(
@@ -135,9 +212,23 @@ export class StacSearchService {
   ): Promise<StacSearchResult> {
     this.cancel();
     const requestId = this.searchRequestId;
-    const initialUrl = await this.getSearchUrl(params);
+    this.chunks = null;
+    const urls = await this.getSearchUrls(params);
     if (requestId !== this.searchRequestId) throw new axios.CanceledError();
-    const page = await this.fetch(initialUrl, headers, requestId);
+    let page: CachedPage;
+    if (urls.length === 1) {
+      page = await this.fetch(urls[0], headers, requestId);
+    } else {
+      const state: ChunkState = {
+        cursors: urls.map(initialUrl => ({ initialUrl, nextUrl: null, started: false, items: [], offset: 0, visited: new Set() })),
+        seen: new Set(), nextChunk: 0, pageSize: params.limit,
+        sort: this.supportsSorting && params.sortby === '-datetime' ? 'desc'
+          : this.supportsSorting && params.sortby === '+datetime' ? 'asc' : null,
+      };
+      const result = await this.chunkPage(state, params.limit, headers, requestId);
+      this.chunks = result.state;
+      page = result.page;
+    }
     this.pages = [page];
     this.currentPage = 1;
     this.numberMatched = page.numberMatched;
@@ -146,6 +237,7 @@ export class StacSearchService {
 
   async searchItem(collection: string, uuid: string, headers: Record<string, string>): Promise<StacSearchResult> {
     this.cancel();
+    this.chunks = null;
     const requestId = this.searchRequestId;
     const controller = new AbortController();
     this.abortController = controller;
@@ -168,7 +260,7 @@ export class StacSearchService {
    */
   async nextPage(getHeaders: () => Promise<Record<string, string>>): Promise<StacSearchResult> {
     const page = this.pages[this.currentPage - 1];
-    if (!page?.nextUrl) {
+    if (!page || !(page.hasNext ?? !!page.nextUrl)) {
       throw new Error("No next page available");
     }
 
@@ -181,9 +273,18 @@ export class StacSearchService {
 
     const headers = await getHeaders();
     if (requestId !== this.searchRequestId) throw new axios.CanceledError();
-    const next = await this.fetch(page.nextUrl, headers, requestId);
-    if (next.items.length === 0 && !next.nextUrl) {
+    let next: CachedPage;
+    if (this.chunks) {
+      const result = await this.chunkPage(this.chunks, this.chunks.pageSize, headers, requestId);
+      this.chunks = result.state;
+      next = result.page;
+    } else {
+      if (!page.nextUrl) throw new Error("No next page available");
+      next = await this.fetch(page.nextUrl, headers, requestId);
+    }
+    if (next.items.length === 0 && !(next.hasNext ?? !!next.nextUrl)) {
       page.nextUrl = null;
+      page.hasNext = false;
       return { ...this.pageResult(this.currentPage), items: [] };
     }
     this.pages.push(next);
@@ -251,6 +352,7 @@ export class StacSearchService {
     this.pages = [];
     this.currentPage = 0;
     this.numberMatched = null;
+    this.chunks = null;
   }
 
   /**

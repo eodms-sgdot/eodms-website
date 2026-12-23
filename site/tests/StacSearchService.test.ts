@@ -154,3 +154,103 @@ test('cached navigation cancels a pending page request without adding stale resu
   assert.equal((await service.nextPage(getHeaders)).hasNext, false);
   await assert.rejects(service.nextPage(getHeaders), /No next page available/);
 });
+
+test('chunked search merges sorted pages, deduplicates items, and retries failed pages', async t => {
+  const server = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false, server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => server.close());
+  const { StacSearchService } = await server.ssrLoadModule('/src/services/StacSearchService.tsx');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { location: new URL('http://localhost/') },
+  });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  const entry = (id, day) => ({ id, collection: 'test', properties: { datetime: `2025-01-0${day}T00:00:00Z` } });
+  const seenUrls = [];
+  let failNext = true;
+  t.mock.method(axios, 'get', async url => {
+    if (url === '/stac') return { data: { conformsTo: ['item-search', 'sort'] } };
+    seenUrls.push(url);
+    if (url === 'http://localhost/next-0') {
+      if (failNext) { failNext = false; throw new Error('chunk page failed'); }
+      return { data: { features: [entry('Z', 1)], links: [] } };
+    }
+    const filter = new URL(url).searchParams.get('filter');
+    const index = Number(filter.match(/POINT\((\d) 0\)/)[1]);
+    const features = [
+      [entry('A', 5), entry('X', 2)],
+      [entry('B', 4), entry('X', 2)],
+      [entry('C', 3)],
+    ][index];
+    return { data: { features, numberMatched: 2, links: index === 0 ? [{ rel: 'next', href: 'http://localhost/next-0' }] : [] } };
+  });
+  const service = new StacSearchService('/stac');
+  const predicates = Array.from({ length: 3 }, (_, index) =>
+    `S_INTERSECTS(geometry, POINT(${index} 0)) AND label = '${'x'.repeat(1800)}'`);
+  const params = { collections: ['test'], limit: 2, sortby: '-datetime', spatialPredicates: predicates };
+  const first = await service.search(params, {});
+  assert.deepEqual(first.items.map(item => item.id), ['A', 'B']);
+  assert.equal(first.hasNext, true);
+  assert.equal(first.numberMatched, null);
+  assert.equal(service.getNumberMatched(), null);
+  const second = await service.nextPage(async () => ({}));
+  assert.deepEqual(second.items.map(item => item.id), ['C', 'X']);
+  await assert.rejects(service.nextPage(async () => ({})), /chunk page failed/);
+  assert.deepEqual(service.getLoadedItems().map(item => item.id), ['A', 'B', 'C', 'X']);
+  const third = await service.nextPage(async () => ({}));
+  assert.deepEqual(third.items.map(item => item.id), ['Z']);
+  assert.equal(third.hasNext, false);
+  assert.deepEqual(service.getLoadedItems().map(item => item.id), ['A', 'B', 'C', 'X', 'Z']);
+  assert.deepEqual((await service.previousPage()).items.map(item => item.id), ['C', 'X']);
+  assert.deepEqual((await service.nextPage(async () => ({}))).items.map(item => item.id), ['Z']);
+  assert.equal(seenUrls.filter(url => url.includes('/stac/search')).length, 3);
+  assert.ok(seenUrls.filter(url => url.includes('/stac/search')).every(url => url.length <= 3500));
+});
+
+test('cancelling a chunked next page does not commit partial results', async t => {
+  const server = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false, server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => server.close());
+  const { StacSearchService } = await server.ssrLoadModule('/src/services/StacSearchService.tsx');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { location: new URL('http://localhost/') },
+  });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  let resolveNext;
+  t.mock.method(axios, 'get', async url => {
+    if (url === '/stac') return { data: { conformsTo: ['item-search'] } };
+    if (url === 'http://localhost/next') return new Promise(resolve => { resolveNext = resolve; });
+    const filter = new URL(url).searchParams.get('filter');
+    const id = filter.includes('POINT(0 0)') ? 'A' : 'B';
+    return { data: { features: [{ id, collection: 'test', properties: {} }],
+      links: id === 'A' ? [{ rel: 'next', href: 'http://localhost/next' }] : [] } };
+  });
+  const service = new StacSearchService('/stac');
+  const spatialPredicates = [0, 1].map(index =>
+    `S_INTERSECTS(geometry, POINT(${index} 0)) AND label = '${'x'.repeat(1800)}'`);
+  assert.deepEqual((await service.search({ collections: ['test'], limit: 1, spatialPredicates }, {})).items.map(item => item.id), ['A']);
+  const pending = service.nextPage(async () => ({}));
+  await new Promise(resolve => setImmediate(resolve));
+  service.cancel();
+  resolveNext({ data: { features: [{ id: 'C', collection: 'test', properties: {} }], links: [] } });
+  await assert.rejects(pending, axios.isCancel);
+  assert.deepEqual(service.getLoadedItems().map(item => item.id), ['A']);
+  const retry = service.nextPage(async () => ({}));
+  await new Promise(resolve => setImmediate(resolve));
+  resolveNext({ data: { features: [{ id: 'C', collection: 'test', properties: {} }], links: [] } });
+  assert.deepEqual((await retry).items.map(item => item.id), ['B']);
+  assert.deepEqual((await service.nextPage(async () => ({}))).items.map(item => item.id), ['C']);
+});
