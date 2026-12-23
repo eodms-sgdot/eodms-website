@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useContext, useCallback, useRef, useSyncExternalStore } from 'react';
-import { Box, ButtonBase, Typography, Checkbox, Collapse, FormGroup, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Box, ButtonBase, Typography, Checkbox, Collapse, FormGroup, FormControlLabel, CircularProgress, Button, IconButton, Tooltip, Alert, Chip, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import axios from 'axios';
 import { AppContext } from '../AppContext';
@@ -19,7 +19,6 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import SearchPanelLayout from './SearchPanelLayout';
 import NaplWelcome from './NaplWelcome';
-import NaplContactInfo from './NaplContactInfo';
 import NaplSearchPanel from './NaplSearchPanel';
 import EodmsWelcome from './EodmsWelcome';
 import { getCollectionTags, isCogCollection } from '../utils/CollectionTags';
@@ -79,6 +78,15 @@ export interface SearchPanelProps {
   setSortby: (val: string) => void;
   /** Callback to execute a search */
   executeSearch: () => void;
+  onSearchInsar?: () => void;
+  insarMode?: boolean;
+  insarSettings?: {
+    overlap: string;
+    definitiveOnly: boolean;
+    busy: boolean;
+    onOverlapChange: (value: string) => void;
+    onDefinitiveChange: (value: boolean) => void;
+  };
   /** Highlight a map control referenced by the search instructions. */
   onMapControlHint: (control: 'location' | 'draw') => void;
   aoiGeometry: AoiGeometry | null;
@@ -98,9 +106,11 @@ export interface SearchPanelProps {
 export default function SearchPanel({ 
   stacEndpoint, fixedCollectionId, showNaplCollectionToggle, naplOpenData, onNaplOpenDataChange, collectionStore, linkedCollectionId, setSelectedCollections, filterStore, setFilters, onCollectionsLoaded,
   searchTemporal, setSearchTemporal, startDate, setStartDate, endDate, setEndDate, supportsSearch,
-  supportsSorting, sortStore, setSortby, executeSearch, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose, onStartTour
+  supportsSorting, sortStore, setSortby, executeSearch, onSearchInsar, insarMode, insarSettings, onMapControlHint, aoiGeometry, aoiBbox, onClearAoi, compactMobileDrawer, onClose, onStartTour
 }: SearchPanelProps) {
   const selectedCollections = useSyncExternalStore(collectionStore.subscribe, collectionStore.getSnapshot, collectionStore.getSnapshot);
+  const overlapValue = Number(insarSettings?.overlap);
+  const validOverlap = !!insarSettings?.overlap.trim() && Number.isFinite(overlapValue) && overlapValue >= 0 && overlapValue <= 100;
   const [collections, setCollections] = useState<STACCollection[]>([]);
   const [loading, setLoading] = useState(false);
   const [collectionInfoId, setCollectionInfoId] = useState<string | null>(null);
@@ -116,7 +126,7 @@ export default function SearchPanel({
     setIsAuthOpen,
     setAuthErrorMessage,
     getValidAuthToken,
-    t,
+    t, language,
   } = useContext(AppContext)!;
 
   // Identifies what the list shows; a refreshed token keeps it, so that refetch runs silently.
@@ -400,15 +410,22 @@ export default function SearchPanel({
       onClose={onClose}
       compactMobileDrawer={compactMobileDrawer}
       footer={<>
-        <Button variant="contained" startIcon={<SearchIcon />} onClick={executeSearch}
+        {!insarMode && <Button variant="contained" startIcon={<SearchIcon />} onClick={executeSearch}
           disabled={!showNaplCollectionToggle && !fixedCollectionId && selectedCollections.length === 0}
           sx={{ flexGrow: 1, minHeight: appDesign.controlSize, fontSize: appDesign.interfaceText }} data-tour="search-button">
           {t('search')}
-        </Button>
-        {fixedCollectionId && <NaplContactInfo />}
+        </Button>}
+        {onSearchInsar && <Button variant="contained" onClick={onSearchInsar}
+          disabled={loading || insarSettings?.busy || !validOverlap || selectedCollections.length !== 1 || selectedCollections[0].id !== 'RCMImageProducts'}>
+          {t('insarFind')}
+        </Button>}
+        {insarMode && <Button component="a" href={`./index.html?lang=${language}`}>{t('insarBackToSearch')}</Button>}
       </>}
     >
-      {fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} onStartTour={onStartTour} /> : !onClose && <EodmsWelcome onStartTour={onStartTour} />}
+      {insarMode ? <Box sx={{ px: 2, pt: 2 }}>
+        <Typography component="h1" variant="h6">{t('insarTitle')}</Typography>
+        <Typography variant="body2">{t('insarCollectionInfo')}</Typography>
+      </Box> : fixedCollectionId ? <NaplWelcome hideHero={Boolean(onClose)} onStartTour={onStartTour} /> : !onClose && <EodmsWelcome onStartTour={onStartTour} />}
       {collectionsError && (!onClose || fixedCollectionId) && <Alert severity="error" sx={{ mx: 2, mt: 1 }}>
         {t(collectionsError.key)}{collectionsError.status ? ` (HTTP ${collectionsError.status})` : ''}
       </Alert>}
@@ -451,6 +468,14 @@ export default function SearchPanel({
               clearFilters={fixedCollectionId ? () => clearCollectionFilters(fixedCollectionId) : clearFilters}
               customAndAnytimeOnly={showNaplCollectionToggle} prioritizeNaplQueryables={showNaplCollectionToggle} />
           </Box>
+          {insarSettings && <Box sx={{ mt: 2 }}>
+            <Alert severity="info" role="note" sx={{ mb: 1 }}>{t('insarDescription')}</Alert>
+            <TextField fullWidth size="small" label={t('insarOverlap')} type="number" value={insarSettings.overlap}
+              disabled={insarSettings.busy} onChange={event => insarSettings.onOverlapChange(event.target.value)}
+              error={!validOverlap} helperText={t('insarOverlapHelp')} slotProps={{ htmlInput: { min: 0, max: 100, step: 1 } }} />
+            <FormControlLabel control={<Checkbox checked={insarSettings.definitiveOnly} disabled={insarSettings.busy}
+              onChange={event => insarSettings.onDefinitiveChange(event.target.checked)} />} label={t('insarDefinitive')} />
+          </Box>}
           {supportsSorting && <Box sx={{ mt: 1 }}>
             <SearchSortControl
               sortStore={sortStore} setSortby={setSortby} disabled={selectedCollections.length > 1} />

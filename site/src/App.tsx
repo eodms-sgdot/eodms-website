@@ -73,7 +73,9 @@ function getInitialStacEndpoint(fallback: string): string {
 
 function DocumentTitle({ language, experience }: { language: Language; experience: ExplorerExperience }) {
   useEffect(() => {
-    document.title = experience.id === 'napl'
+    document.title = experience.id === 'insar'
+      ? getTranslation(language, 'insarTitle')
+      : experience.id === 'napl'
       ? import.meta.env.VITE_NAPL_APP_TITLE || getTranslation(language, 'naplTitle')
       : import.meta.env.VITE_APP_TITLE || getTranslation(language, 'appTitle');
   }, [experience.id, language]);

@@ -18,6 +18,7 @@ import { AppContext } from '../AppContext';
 import StacMap from '../components/StacMap';
 import SearchPanel from '../components/SearchPanel';
 import ResultsPanel from '../components/ResultsPanel';
+import InsarResultsPanel from '../components/InsarResultsPanel';
 import AuthPanel from '../components/AuthPanel';
 import TermsOfUseDialog from '../components/TermsOfUseDialog';
 import InteractiveTour, { type TourStep } from '../components/InteractiveTour';
@@ -31,6 +32,7 @@ import { buildFilter } from '../utils/FilterBuilder';
 import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable, NumericRangeError } from '../utils/QueryableFilterUtils';
 import LoadingMask from '../components/masker/LoadingMask';
 import { StacSearchService } from '../services/StacSearchService';
+import { searchInsarCandidates } from '../services/InsarSearchService';
 import type { StacSearchParams, StacSearchResult } from '../services/StacSearchService';
 import LogoutPanel from '../components/LogoutPanel';
 import DownloadingSharpIcon from '@mui/icons-material/DownloadingSharp';
@@ -65,6 +67,7 @@ import { appDesign } from '../theme';
 import type { Theme } from '@mui/material/styles';
 import { getSearchErrorDetails } from '../utils/HttpErrorDetails';
 import type { TranslationKey } from '../i18n';
+import { findInsarPairs, type InsarPair, type InsarResults } from '../utils/InsarPairs';
 
 const DRAWER_WIDTH = 320;
 const MIN_RESULTS_WIDTH = 320;
@@ -147,6 +150,12 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
   const [searchResults, setSearchResults] = useState<STACItem[]>([]);
   const [mapResults, setMapResults] = useState<STACItem[]>([]);
   const [loadedResults, setLoadedResults] = useState<STACItem[]>([]);
+  const [insarBusy, setInsarBusy] = useState(false);
+  const [insarProgress, setInsarProgress] = useState(0);
+  const [insarResults, setInsarResults] = useState<InsarResults | null>(null);
+  const [insarError, setInsarError] = useState<string | null>(null);
+  const [insarOverlap, setInsarOverlap] = useState('50');
+  const [insarDefinitive, setInsarDefinitive] = useState(true);
   const [processingReceipt, setProcessingReceipt] = useState<{ username: string; submission: ProcessingSubmission; job: ProcessingJob | null; processId: string; itemId: string } | null>(null);
   const [submissionToastOpen, setSubmissionToastOpen] = useState(false);
   const { jobs: processingJobs, jobsLoaded: processingJobsLoaded, error: processingJobsError, refreshJobs, refreshJob, registerJob, retryJob, retryableJobIDs, jobDetailsByID, clearProcessingHistory } = useProcessingJobs(experience.id === 'eodms' ? username : null, getValidAuthToken);
@@ -294,12 +303,13 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
 
   // Auto-start tour if coming from cleared data or visiting #/tour
   useEffect(() => {
+    if (experience.id === 'insar') return;
     if (searchParams.get('tour') === 'start') {
       searchParams.delete('tour');
       setSearchParams(searchParams);
       startTour(0);
     }
-  }, [searchParams, setSearchParams, startTour]);
+  }, [experience.id, searchParams, setSearchParams, startTour]);
 
   const firstName = username?.trim().split(/\s+/)[0];
   const endpointMap = import.meta.env.VITE_EODMS_ENDPOINTS;
@@ -387,6 +397,10 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
     setNumberMatched(null);
     setPagingState({ hasNext: false, hasPrevious: false, currentPage: 1, totalDiscoveredPages: 1 });
     setDiscovered({ count: 0, hasMore: false });
+    setInsarBusy(false);
+    setInsarProgress(0);
+    setInsarResults(null);
+    setInsarError(null);
   }, []);
 
   const searchCriteriaKey = JSON.stringify({
@@ -665,7 +679,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
    * @param {STACCollection[]} overrideCollections - Optional collections to use instead of selectedCollections (for tour)
    * @param {string} overrideTemporal - Optional temporal option to use instead of searchTemporal (for tour)
    */
-  const prepareSearch = async (searchBbox?: [number, number, number, number], searchGeometry?: AoiGeometry, overrideCollections?: STACCollection[], overrideTemporal?: string) => {
+  const prepareSearch = async (searchBbox?: [number, number, number, number], searchGeometry?: AoiGeometry, overrideCollections?: STACCollection[], overrideTemporal?: string, requireQueryables = false) => {
     const collectionsToUse = overrideCollections || collectionStore.getSnapshot();
     const filters = filterStore.getSnapshot();
     const sortby = sortStore.getSnapshot();
@@ -704,14 +718,19 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               link.rel.includes('queryables') && link.type.includes('json'),
             )?.href;
           } catch (error) {
+            if (requireQueryables) throw error;
             console.warn(`Queryables for ${collectionId} unreachable`, error);
           }
         }
 
-        if (!queryablesUrl) return {};
+        if (!queryablesUrl) {
+          if (requireQueryables) throw new Error(t('insarUnsupported'));
+          return {};
+        }
         try {
           return await getQueryables(queryablesUrl, queryablesToken);
         } catch (error) {
+          if (requireQueryables) throw error;
           console.warn(`Queryables for ${collectionId} unreachable`, error);
           return {};
         }
@@ -755,7 +774,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
       
       const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplThumbnailFilter, naplOpenDataFilter, spatialFilter].filter(Boolean).join(' AND ');
       if (filtersText) params.filter = filtersText;
-      return { params, geometryValidityCollectionIds };
+      return { params, geometryValidityCollectionIds, queryablesByCollection };
   };
 
   const handleSearch = async (searchBbox?: [number, number, number, number], zoomToResults = true, searchGeometry?: AoiGeometry, overrideCollections?: STACCollection[], overrideTemporal?: string) => {
@@ -853,6 +872,62 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
 
   const searchWithCurrentAoi = () => {
     void handleSearch(getCurrentSearchBbox(), true, aoiGeometry ?? undefined);
+  };
+
+  const cancelInsar = () => {
+    searchRequestId.current += 1;
+    searchService.cancel();
+    setInsarBusy(false);
+    setInsarError(t('insarCancelled'));
+  };
+
+  const searchInsar = async (minimumOverlap: number, definitiveOnly: boolean) => {
+    searchStateDirty.current = true;
+    const requestId = ++searchRequestId.current;
+    searchService.cancel();
+    searchService.reset();
+    clearSearchResults();
+    setSearchError(null);
+    setInsarBusy(true);
+    showRightPanel(true);
+    try {
+      const collections = collectionStore.getSnapshot();
+      if (collections.length !== 1 || collections[0].id !== 'RCMImageProducts') {
+        throw new Error(t('insarUnsupported'));
+      }
+      const prepared = await prepareSearch(getCurrentSearchBbox(), aoiGeometry ?? undefined, undefined, undefined, true);
+      if (requestId !== searchRequestId.current) return;
+      if (!prepared) throw new Error(t('insarUnsupported'));
+      const queryables = prepared.queryablesByCollection[0];
+      if (!queryables['product:type'] || (definitiveOnly && !queryables.orbit_data_source)) {
+        throw new Error(t('insarUnsupported'));
+      }
+      const loaded = await searchInsarCandidates(searchService, prepared.params, definitiveOnly, getHeaders,
+        () => requestId === searchRequestId.current, setInsarProgress);
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+      if (requestId !== searchRequestId.current) return;
+      const matches = findInsarPairs(loaded.items, minimumOverlap, definitiveOnly);
+      setInsarResults({ ...matches, incomplete: loaded.incomplete });
+      const items = [...new Map(matches.pairs.flatMap(pair => [pair.first, pair.second]).map(item => [item.id, item])).values()];
+      setSearchResults(items);
+      setLoadedResults(items);
+      setMapResults(items);
+      setDiscovered({ count: items.length, hasMore: false });
+      const extent = getItemsExtent(items);
+      if (extent) setZoomBounds(extent);
+    } catch (error) {
+      if (requestId !== searchRequestId.current || axios.isCancel(error)) return;
+      setInsarError(error instanceof DateSearchError || error instanceof AoiImportError || error instanceof NumericRangeError
+        ? t(error.translationKey) : `${t('insarSearchFailed')} ${getSearchErrorDetails(error)}`);
+    } finally {
+      if (requestId === searchRequestId.current) setInsarBusy(false);
+    }
+  };
+
+  const selectInsarPair = (pair: InsarPair, selected: boolean) => {
+    const items = [pair.first, pair.second];
+    handleSetPageSelection(items, selected);
+    if (selected) setZoomBounds(getItemsExtent(items));
   };
 
   // Tour demo search: select specified collection and search with specified time range
@@ -1013,8 +1088,8 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             maxWidth: isMobile ? undefined : 'min(38vw, 420px)', overflowWrap: 'anywhere',
           }}>
             {isMobile
-              ? experience.id === 'napl' ? t('naplTitle') : 'EODMS'
-              : t(experience.id === 'napl' ? 'naplWelcomeTitle' : 'eodmsBrandTitle')}
+              ? experience.id === 'napl' ? t('naplTitle') : experience.id === 'insar' ? 'InSAR' : 'EODMS'
+              : t(experience.id === 'napl' ? 'naplWelcomeTitle' : experience.id === 'insar' ? 'insarTitle' : 'eodmsBrandTitle')}
           </Typography>
           <Chip
             label="BETA"
@@ -1074,7 +1149,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               </IconButton>
             </Tooltip>
 
-            {!isMobile && username && experience.id === 'eodms' && (
+            {!isMobile && username && experience.id !== 'napl' && (
               <Tooltip title={t('viewDownloads')}>
                 <IconButton onClick={() => toggleBlind('downloads')} sx={barButtonSx(isDownloadsOpen)} data-tour="downloads-button">
                   <Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}>
@@ -1158,7 +1233,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
                 )}
               </Box>
             )}
-            {username && experience.id === 'eodms' && (
+            {username && experience.id !== 'napl' && (
               <MenuItem onClick={() => { setOverflowAnchor(null); toggleBlind('downloads'); }}>
                 <ListItemIcon><Badge badgeContent={getLocalOrdersCount()} color="warning" max={99}><DownloadingSharpIcon fontSize="small" /></Badge></ListItemIcon>
                 <ListItemText>{t('viewDownloads')}</ListItemText>
@@ -1174,10 +1249,10 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               <ListItemIcon><SettingsIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('preferences')}</ListItemText>
             </MenuItem>
-            <MenuItem onClick={() => { setOverflowAnchor(null); handleStartTour(); }}>
+            {experience.id !== 'insar' && <MenuItem onClick={() => { setOverflowAnchor(null); handleStartTour(); }}>
               <ListItemIcon><GuidanceIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('takeTour')}</ListItemText>
-            </MenuItem>
+            </MenuItem>}
             <MenuItem onClick={() => { setOverflowAnchor(null); setFeedbackOpen(true); }}>
               <ListItemIcon><ChatBubbleOutlineIcon fontSize="small" /></ListItemIcon>
               <ListItemText>{t('feedback')}</ListItemText>
@@ -1231,7 +1306,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               return !authToken ? <AuthPanel footerStart={termsLink} /> : <LogoutPanel footerStart={termsLink} />;
             })()}
           </Blind>
-          {experience.id === 'eodms' && <DownloadPanel
+          {experience.id !== 'napl' && <DownloadPanel
             key={`downloads-${username ?? 'guest'}`}
             open={isDownloadsOpen}
             onClose={closeBlind}
@@ -1271,6 +1346,13 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               startDate={searchDates.getSnapshot().start} setStartDate={value => updateSearchDate('start', value)}
               endDate={searchDates.getSnapshot().end} setEndDate={value => updateSearchDate('end', value)}
               supportsSearch={supportsSearch} supportsSorting={supportsSorting} sortStore={sortStore} setSortby={setSortby} executeSearch={searchWithCurrentAoi}
+              onSearchInsar={experience.id === 'insar' ? () => void searchInsar(Number(insarOverlap), insarDefinitive) : undefined}
+              insarMode={experience.id === 'insar'}
+              insarSettings={experience.id === 'insar' ? {
+                overlap: insarOverlap, definitiveOnly: insarDefinitive, busy: insarBusy,
+                onOverlapChange: value => { setInsarOverlap(value); resetSearch(); },
+                onDefinitiveChange: value => { setInsarDefinitive(value); resetSearch(); },
+              } : undefined}
               onMapControlHint={highlightMapControl}
               aoiGeometry={aoiGeometry} aoiBbox={bbox} onClearAoi={() => replaceBboxAoi(null)}
               compactMobileDrawer={isMobile}
@@ -1316,11 +1398,11 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               onMapActionTargetChange={handleMapActionTargetChange}
               mapCornerControls={
                 <Box sx={{ display: 'flex', alignItems: 'center', bgcolor: 'background.paper', borderRadius: 1, boxShadow: 2 }}>
-                  <Tooltip title={t('takeTour')}>
+                  {experience.id !== 'insar' && <Tooltip title={t('takeTour')}>
                     <IconButton aria-label={t('takeTour')} onClick={handleStartTour} sx={{ ...barButtonSx(tourActive), width: appDesign.controlSize, height: appDesign.controlSize, ...mapFocusSx }}>
                       <GuidanceIcon fontSize="small" />
                     </IconButton>
-                  </Tooltip>
+                  </Tooltip>}
                   <Tooltip title={t('feedback')}>
                     <IconButton aria-label={t('feedback')} aria-haspopup="dialog" onClick={() => setFeedbackOpen(true)} sx={{ ...barButtonSx(feedbackOpen), width: appDesign.controlSize, height: appDesign.controlSize, ...mapFocusSx }}>
                       <ChatBubbleOutlineIcon fontSize="small" />
@@ -1393,7 +1475,20 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
             order: 1, width: '100%', height: rightOpen ? '65%' : 0, flexShrink: 0, minHeight: 0, position: 'relative', zIndex: MOBILE_DRAWER_Z_INDEX,
             '& .MuiDrawer-paper': { width: '100%', height: '100%', position: 'relative', borderRadius: '12px 12px 0 0', boxShadow: MOBILE_DRAWER_SHADOW },
           } : { width: rightOpen ? calcResultsDrawerWidth() : 0, flexShrink: 0, '& .MuiDrawer-paper': { width: calcResultsDrawerWidth(), position: 'relative', boxShadow: `${TOP_TUCK_SHADOW}, -4px 0 12px -4px rgba(0,0,0,0.3)` } }}>
-            <ResultsPanel 
+            {experience.id === 'insar' && !(itemLink?.kind === 'item' && searchResults.length > 0 && !insarResults) ? (
+              <InsarResultsPanel results={searchResults} collections={allCollections}
+                pairResults={insarResults} busy={insarBusy} progress={insarProgress} error={insarError}
+                open={rightOpen} compactMobileDrawer={isMobile} selected={selectedFootprints}
+                focusedItem={focusedItem} hoveredItem={hoveredItem} mapActionTarget={mapActionTarget}
+                activeThumbnails={activeThumbnails} onClose={() => showRightPanel(false)} onClear={handleOnResultsClear}
+                onCancel={cancelInsar} onSelect={selectInsarPair} onSelectPage={handleSetPageSelection}
+                onClearCart={() => {
+                  setFocusedItem(previous => previous && selectedFootprints.has(previous) ? null : previous);
+                  setSelectedFootprints(new Set());
+                }}
+                onZoom={handleZoom} onHoverItem={setHoveredItem} onToggleThumbnail={handleToggleThumbnail}
+                onRemovePageThumbnails={handleRemovePageThumbnails} />
+            ) : <ResultsPanel
               results={searchResults} loadedResults={loadedResults} collections={allCollections} open={rightOpen} onClose={() => showRightPanel(false)} onZoom={handleZoom}
               compactMobileDrawer={isMobile}
               onProcessCart={() => { setOpenBlind('processing'); setIsAuthOpen(false); }}
@@ -1411,7 +1506,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
               onNextPage={handleNextPage} onPreviousPage={handlePreviousPage} onGoToPage={handleGoToPage} 
               numberMatched={numberMatched} userId={username} authToken={authToken} stacUrl={stacEndpoint}
               experienceId={experience.id}
-            />
+            />}
           </Drawer>
           {rightOpen && !isMobile && (
             <Box
@@ -1515,7 +1610,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
           {t('processingSubmitted')} (HTTP {processingReceipt?.submission.status})
         </Alert>
       </Snackbar>
-      {experience.id === 'eodms' && <OrderReadyNotifier />}
+      {experience.id !== 'napl' && <OrderReadyNotifier />}
       <TermsOfUseDialog
         key={username ?? 'anonymous'}
         username={username}

@@ -1,7 +1,7 @@
 import type { TranslationKey } from './i18n';
 
 export interface ExplorerExperience {
-  id: 'eodms' | 'napl';
+  id: 'eodms' | 'napl' | 'insar';
   titleKey: TranslationKey;
   /** Part of the title (e.g. the Earth-observation letters) shown in the pulsing time-of-day colour */
   titleAccentKey?: TranslationKey;
@@ -17,4 +17,10 @@ export const naplExperience: ExplorerExperience = {
   id: 'napl',
   titleKey: 'naplTitle',
   fixedCollectionId: 'NAPL',
+};
+
+export const insarExperience: ExplorerExperience = {
+  id: 'insar',
+  titleKey: 'insarTitle',
+  fixedCollectionId: 'RCMImageProducts',
 };

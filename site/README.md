@@ -89,10 +89,37 @@ configuration variables. Built deployments use the relative `/napl/v1` URL and
 are routed by their hosting environment; they do not need the local Vite proxy
 or domain variables.
 
-The NAPL experience is served from `napl-pna.html`; the normal app remains at
-`index.html`. One `npm run build` emits both HTML entry points and their shared
-assets in `dist`, so deployments can continue publishing the build output as a
-single unit. The NAPL page uses the same app bundle and deployment configuration.
+The NAPL experience is served from `napl-pna.html` and the InSAR candidate
+search from `insar.html`; the normal app remains at `index.html`. One
+`npm run build` emits all three HTML entry points and their shared assets in
+`dist`, so deployments can publish the build output as a single unit.
+
+### InSAR candidate pairs
+
+Open `insar.html` directly for the InSAR page. It searches only RCM Image
+Products, using the existing AOI, dates and collection filters, and requires
+SLC products. Set the minimum footprint overlap (default 50%); definitive
+orbits are required by default and can be turned off. The overlap is intersection area divided by the
+larger product footprint's area, not AOI coverage.
+
+Pairs require the same satellite, relative orbit, orbit direction, beam
+mnemonic and set of polarizations, and different acquisition times. Select
+either sibling in a grouped pair to check both products for the map and
+download controls. Switch between cards and a sortable table using the
+results header; both views keep each pair together and show its overlap and
+time separation. Table sorting orders pairs by the first product. Pagination
+and select-all operate on pairs shown on the current page.
+The InSAR results panel is separate from the EODMS results panel.
+These are candidates, not a guarantee of interferometric compatibility.
+ScanSAR acquisition-grid matching and stack construction are not implemented.
+
+The browser examines at most five pages and 250 products. It reports when more
+products may exist, and counts unique records excluded because required fields
+or usable polygon footprints are missing or unsupported (including footprints
+crossing the antimeridian). Records filtered out by the search service are not
+counted. Access permissions can restrict which products are returned; an
+authorized account may be needed for SLC products. Relative-orbit semantics and
+metadata completeness should be validated with representative RCM products.
 
 The Collections section has a searchable picker that groups its checkbox list by
 sensor type and shows all selected collection names. Reopen it to select or deselect more.

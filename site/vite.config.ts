@@ -64,6 +64,7 @@ export default defineConfig(({ mode }) => {
         input: {
           index: "index.html",
           napl: "napl-pna.html",
+          insar: "insar.html",
         },
       },
     },
