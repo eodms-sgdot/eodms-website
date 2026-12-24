@@ -4,7 +4,7 @@ import type { TranslationKey } from '../i18n';
 import type { FilterValue, STACCollection, STACQueryable } from '../types';
 import type { ValueStore } from '../utils/ValueStore';
 import { isCountedFilter } from '../utils/FilterBuilder';
-import { NAPL_THUMBNAIL_FILTER_FIELD, getNaplFilterLabel } from '../utils/QueryableFilterUtils';
+import { NAPL_GEOMETRY_VALID_FILTER_FIELD, NAPL_THUMBNAIL_FILTER_FIELD, getNaplFilterLabel } from '../utils/QueryableFilterUtils';
 import FilterPanel from './filters/FilterPanel';
 import SearchSection from './SearchSection';
 
@@ -31,7 +31,9 @@ export default function SearchFilterSection({ selectedCollections, loading, filt
   
   const preview = collectionId ? (filters[collectionId] ?? []).filter(isCountedFilter).map(filter => {
     const queryable = queryables.get(collectionId)?.[filter.fieldKey];
-    const label = filter.fieldKey === NAPL_THUMBNAIL_FILTER_FIELD
+    const label = prioritizeNaplQueryables && filter.fieldKey === NAPL_GEOMETRY_VALID_FILTER_FIELD
+      ? t('geometryValid')
+      : filter.fieldKey === NAPL_THUMBNAIL_FILTER_FIELD
       ? t('thumbnailAvailable')
       : queryable
       ? getNaplFilterLabel(collectionId, filter.fieldKey, queryable, (key: string) => t(key as TranslationKey))

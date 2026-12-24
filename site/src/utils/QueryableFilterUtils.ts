@@ -1,6 +1,15 @@
 import type { FilterValue, STACQueryable } from "../types";
 
 export const NAPL_THUMBNAIL_FILTER_FIELD = "thumbnail_available";
+export const NAPL_GEOMETRY_VALID_FILTER_FIELD = "geometry_valid";
+
+export const DEFAULT_NAPL_GEOMETRY_VALID_FILTER: FilterValue = {
+  id: "geometry_valid-0",
+  fieldKey: NAPL_GEOMETRY_VALID_FILTER_FIELD,
+  type: "boolean",
+  operation: "=",
+  value: true,
+};
 
 // NAPL queryable field name to translation key mapping
 const NAPL_FILTER_LABEL_OVERRIDES: Record<string, string> = {
@@ -111,7 +120,7 @@ export const parseNumericRange = (
 };
 
 export const buildNaplOpenDataFilter = (openData: boolean): string =>
-  `open_data = ${openData ? "TRUE" : "FALSE"}`;
+  openData ? "open_data = TRUE" : "";
 
 const getQueryableType = (queryable: STACQueryable): string | undefined =>
   Array.isArray(queryable.type)
@@ -146,6 +155,12 @@ export const buildNaplThumbnailAvailableFilter = (
   const selection = filters.find(filter => filter.fieldKey === NAPL_THUMBNAIL_FILTER_FIELD);
   if (selection?.operation !== "=" || typeof selection.value !== "boolean") return "";
   return selection.value ? "order_key IS NOT NULL" : "order_key IS NULL";
+};
+
+export const buildNaplGeometryValidityFilter = (filters: FilterValue[]): string => {
+  const selection = filters.find(filter => filter.fieldKey === NAPL_GEOMETRY_VALID_FILTER_FIELD);
+  if (selection?.operation !== "=" || typeof selection.value !== "boolean") return "";
+  return `geometry_valid = ${selection.value ? "TRUE" : "FALSE"}`;
 };
 
 export const buildGeometryValidityFilter = (

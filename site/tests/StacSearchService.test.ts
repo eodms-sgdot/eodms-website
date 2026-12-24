@@ -254,3 +254,83 @@ test('cancelling a chunked next page does not commit partial results', async t =
   assert.deepEqual((await retry).items.map(item => item.id), ['B']);
   assert.deepEqual((await service.nextPage(async () => ({}))).items.map(item => item.id), ['C']);
 });
+
+test('large AOIs use the shared chunked search for EODMS, NAPL, and InSAR criteria', async t => {
+  const server = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false, server: { middlewareMode: true, hmr: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  });
+  t.after(() => server.close());
+  const { StacSearchService } = await server.ssrLoadModule('/src/services/StacSearchService.tsx');
+  const { searchInsarCandidates } = await server.ssrLoadModule('/src/services/InsarSearchService.ts');
+  const { buildAoiSpatialPredicates } = await server.ssrLoadModule('/src/utils/GeoJsonAoi.ts');
+  const { buildNaplGeometryValidityFilter, buildNaplOpenDataFilter, DEFAULT_NAPL_GEOMETRY_VALID_FILTER } =
+    await server.ssrLoadModule('/src/utils/QueryableFilterUtils.ts');
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true, value: { location: new URL('http://localhost/') },
+  });
+  t.after(() => {
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete globalThis.window;
+  });
+  let requests = [];
+  t.mock.method(axios, 'get', async url => {
+    if (url === '/stac') return { data: { conformsTo: ['item-search', 'sort'] } };
+    const request = new URL(url);
+    requests.push(request);
+    const collection = request.searchParams.get('collections').split(',')[0];
+    const makeItem = id => ({ id, collection, properties: { datetime: '2025-01-01T00:00:00Z' } });
+    return { data: { features: [makeItem('shared'), makeItem(`unique-${requests.length}`)], links: [], numberMatched: 2 } };
+  });
+  const service = new StacSearchService('/stac');
+  const spatialPredicates = buildAoiSpatialPredicates({ type: 'MultiPoint',
+    coordinates: Array.from({ length: 100 }, (_, index) => [-100.123456 + index / 100, 50.123456]) });
+  const datetime = '2020-01-01T00:00:00Z/2021-01-01T00:00:00Z';
+  const scenarios = [
+    { collections: ['Sentinel-1', 'Sentinel-2'], filter: 'geometry_valid = TRUE', expected: ['geometry_valid = TRUE'] },
+    { collections: ['NAPL'], filter: [buildNaplGeometryValidityFilter([DEFAULT_NAPL_GEOMETRY_VALID_FILTER]),
+      '"aerial-photo:scale" < 7000', buildNaplOpenDataFilter(false)].filter(Boolean).join(' AND '),
+      expected: ['geometry_valid = TRUE', '"aerial-photo:scale" < 7000'], absent: ['open_data'] },
+    { collections: ['NAPL'], filter: [buildNaplGeometryValidityFilter([DEFAULT_NAPL_GEOMETRY_VALID_FILTER]),
+      buildNaplOpenDataFilter(true)].filter(Boolean).join(' AND '),
+      expected: ['geometry_valid = TRUE', 'open_data = TRUE'] },
+    { collections: ['RCMImageProducts'], filter: 'beam_mnemonic = \'SL1\'',
+      expected: ['beam_mnemonic = \'SL1\'', '"product:type" = \'SLC\'', "orbit_data_source = 'Definitive'"], insar: true },
+  ];
+  for (const scenario of scenarios) {
+    requests = [];
+    const params = { collections: scenario.collections, limit: 50, datetime, sortby: '-datetime',
+      filter: scenario.filter, spatialPredicates };
+    const result = scenario.insar
+      ? await searchInsarCandidates(service, params, true, async () => ({}), () => true, () => {})
+      : await service.search(params, {});
+    assert.ok(requests.length > 1, `expected multiple requests for ${scenario.collections}`);
+    assert.equal(requests.reduce((sum, url) => sum + (url.searchParams.get('filter').match(/S_INTERSECTS/g) ?? []).length, 0), 100);
+    for (const predicate of spatialPredicates) {
+      assert.equal(requests.filter(url => url.searchParams.get('filter').includes(predicate)).length, 1);
+    }
+    for (const url of requests) {
+      assert.ok(url.href.length <= 3500);
+      assert.equal(url.searchParams.get('collections'), scenario.collections.join(','));
+      assert.equal(url.searchParams.get('datetime'), datetime);
+      assert.equal(url.searchParams.get('sortby'), '-datetime');
+      for (const expected of scenario.expected) assert.ok(url.searchParams.get('filter').includes(expected));
+      for (const absent of scenario.absent ?? []) assert.ok(!url.searchParams.get('filter').includes(absent));
+    }
+    assert.equal(result.items.length, requests.length + 1);
+    assert.equal(result.items.filter(item => item.id === 'shared').length, 1);
+
+    requests = [];
+    const shortParams = { ...params, spatialPredicates: spatialPredicates.slice(0, 1) };
+    if (scenario.insar) {
+      await searchInsarCandidates(service, shortParams, true, async () => ({}), () => true, () => {});
+    } else {
+      await service.search(shortParams, {});
+    }
+    assert.equal(requests.length, 1);
+    for (const expected of scenario.expected) assert.ok(requests[0].searchParams.get('filter').includes(expected));
+    for (const absent of scenario.absent ?? []) assert.ok(!requests[0].searchParams.get('filter').includes(absent));
+  }
+});

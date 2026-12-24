@@ -16,6 +16,7 @@ import { isRefreshRequired, isRefreshTokenExpired, refreshAuthenticationToken } 
 import { decodeJWTPayload } from './utils/JWTUtils';
 import { createSearchDateStore } from './utils/SearchDateStore';
 import { createValueStore } from './utils/ValueStore';
+import { DEFAULT_NAPL_GEOMETRY_VALID_FILTER } from './utils/QueryableFilterUtils';
 import type { ExplorerExperience } from './experiences';
 import axios from 'axios';
 
@@ -140,7 +141,9 @@ export default function App({ experience }: { experience: ExplorerExperience }) 
     return getBaseMap(savedBaseMapId)?.name ?? 'cbmt';
   });
   const [baseMapLayer, setBaseMapLayer] = useState<BaseMap|undefined>(() => getBaseMap(baseMapId));
-  const [filterStore] = useState(() => createValueStore<Record<string, FilterValue[]>>({}));
+  const [filterStore] = useState(() => createValueStore<Record<string, FilterValue[]>>(
+    experience.id === 'napl' ? { NAPL: [{ ...DEFAULT_NAPL_GEOMETRY_VALID_FILTER }] } : {},
+  ));
 
   const refreshInFlight = useRef<Promise<string> | null>(null);
 

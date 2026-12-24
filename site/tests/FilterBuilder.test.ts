@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, NAPL_THUMBNAIL_FILTER_FIELD, NumericRangeError } from '../src/utils/QueryableFilterUtils.ts';
+import { buildGeometryValidityFilter, buildNaplGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, buildQueryableFilterClauses, DEFAULT_NAPL_GEOMETRY_VALID_FILTER, NAPL_THUMBNAIL_FILTER_FIELD, NumericRangeError } from '../src/utils/QueryableFilterUtils.ts';
 import { getSearchResultItems, hasUsableItemGeometry } from '../src/utils/STACItemUtils.ts';
 import type { STACItem } from '../src/types.ts';
 
@@ -96,9 +96,18 @@ test('adds the fixed geometry-validity constraint only when advertised', () => {
     assert.equal(buildGeometryValidityFilter([{ geometry_valid: { type: 'boolean' } }], true), '');
 });
 
-test('builds the NAPL open-data filter for either collection mode', () => {
+test('only constrains open_data in NAPL free-photo mode', () => {
     assert.equal(buildNaplOpenDataFilter(true), 'open_data = TRUE');
-    assert.equal(buildNaplOpenDataFilter(false), 'open_data = FALSE');
+    assert.equal(buildNaplOpenDataFilter(false), '');
+});
+
+test('builds the editable NAPL geometry-validity filter', () => {
+    const selection = DEFAULT_NAPL_GEOMETRY_VALID_FILTER;
+    assert.equal(buildNaplGeometryValidityFilter([selection]), 'geometry_valid = TRUE');
+    assert.equal(buildNaplGeometryValidityFilter([{ ...selection, value: false }]), 'geometry_valid = FALSE');
+    assert.equal(buildNaplGeometryValidityFilter([{ ...selection, operation: undefined, value: undefined }]), '');
+    assert.equal(buildNaplGeometryValidityFilter([]), '');
+    assert.deepEqual(buildQueryableFilterClauses([selection], { geometry_valid: { type: 'boolean' } }), []);
 });
 
 test('omits geometry_valid if any searched collection does not advertise it', () => {

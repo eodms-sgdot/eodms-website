@@ -258,9 +258,16 @@ highlight the map controls for searching by location or drawing an area.
 Use the zoom button beside the map's Points and Footprints controls to fit the
 current page of results on the map.
 
+NAPL free-photo searches include `open_data = TRUE`; paid-photo searches do not
+filter on `open_data` and can therefore include open-data photos.
+
+NAPL's Geometry Valid filter defaults to True, including for AOI searches.
+It can be changed to False or Any; the selected value takes precedence even
+when an AOI is present. Resetting the filters clears this selection.
+
 The EODMS search panel has collapsible collections (expanded by default) and dates, with the selected
-criteria summarized when closed. The collection picker includes a NAPL link in
-its footer. The sort icon beside Search indicates whether
+criteria summarized when closed. The collection picker hides RADARSAT-1 FRED
+and includes a NAPL link in its footer. The sort icon beside Search indicates whether
 results are newest-first or oldest-first. Applied collection, filter, and sort
 changes take effect immediately and clear stale results. On the map, a focused EODMS item's
 label offers a metadata button, the same available order/download action as its
@@ -306,11 +313,12 @@ Search uses CQL2 `S_INTERSECTS(geometry, <WKT>)` predicates for
 the actual imported geometry, not its bounding box. Multiple parts are joined
 with a parenthesized `OR`: results may intersect any imported point, line, or
 polygon. The API rejects GeometryCollection WKT literals, so these are expanded
-into individual predicates. Large spatial searches are automatically split into
-GET requests with URLs of at most 3,500 characters, and results are combined and
-deduplicated by collection and item ID. Each request uses the same dates, filters
-and sort settings. Date-sorted results are merged across requests; unsorted
-results are interleaved. The total matched count is unknown for split searches.
+into individual predicates. In EODMS, NAPL and InSAR Stacks, large spatial
+searches are automatically split into GET requests with URLs of at most 3,500
+characters, and results are combined and deduplicated by collection and item ID.
+Each request uses the same dates, filters and sort settings. Date-sorted results
+are merged across requests; unsorted results are interleaved. The total matched
+count is unknown for split searches.
 Copy Search URL is unavailable when multiple requests are required. A single
 geometry or non-spatial criteria that cannot fit in one request are rejected
 with an error; server or proxy limits may be lower than the client limit.

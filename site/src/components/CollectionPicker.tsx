@@ -21,7 +21,7 @@ export default function CollectionPicker({ collections, selectedCollections, onT
   const descriptionId = useId();
   const dialogId = useId();
   const groups = useMemo(() => {
-    const selectable = collections.filter(collection => !/^NAPL$/i.test(collection.id));
+    const selectable = collections.filter(collection => !/^(?:NAPL|Radarsat-1-FRED)$/i.test(collection.id));
     return groupCollectionsByCategory(selectable, getEodmsCollectionDisplayName);
   }, [collections]);
   const categories: { id: CollectionCategory; label: string }[] = [

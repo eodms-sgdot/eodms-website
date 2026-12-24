@@ -29,7 +29,7 @@ import { createDateRange } from '../utils/DateUtils';
 import { isProcessingItem } from '../utils/ProcessingCollection';
 import { customDateRange, DateSearchError } from '../utils/PartialDates';
 import { buildFilter } from '../utils/FilterBuilder';
-import { buildGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable, NumericRangeError } from '../utils/QueryableFilterUtils';
+import { buildGeometryValidityFilter, buildNaplGeometryValidityFilter, buildNaplOpenDataFilter, buildNaplThumbnailAvailableFilter, hasGeometryValidityQueryable, NumericRangeError } from '../utils/QueryableFilterUtils';
 import LoadingMask from '../components/masker/LoadingMask';
 import { StacSearchService } from '../services/StacSearchService';
 import { searchInsarCandidates } from '../services/InsarSearchService';
@@ -747,6 +747,9 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         queryablesByCollection,
         experience.id === 'napl',
       );
+      const naplGeometryValidityFilter = experience.id === 'napl' && collectionIDs.length === 1 && collectionIDs[0] === 'NAPL'
+        ? buildNaplGeometryValidityFilter(filters.NAPL ?? [])
+        : '';
       const naplThumbnailFilter = collectionIDs.length === 1 && collectionIDs[0] === 'NAPL'
         ? buildNaplThumbnailAvailableFilter(filters.NAPL ?? [], queryablesByCollection[0])
         : '';
@@ -772,7 +775,7 @@ export default function LandingScreen({ experience, searchDates, filterStore }: 
         params.spatialPredicates = buildAoiSpatialPredicates(bboxGeometry);
       }
       
-      const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplThumbnailFilter, naplOpenDataFilter].filter(Boolean).join(' AND ');
+      const filtersText = [userFiltersText && `(${userFiltersText})`, geometryValidityFilter, naplGeometryValidityFilter, naplThumbnailFilter, naplOpenDataFilter].filter(Boolean).join(' AND ');
       if (filtersText) params.filter = filtersText;
       return { params, geometryValidityCollectionIds, queryablesByCollection };
   };

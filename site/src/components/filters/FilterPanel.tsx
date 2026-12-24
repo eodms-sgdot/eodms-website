@@ -8,7 +8,7 @@ import FilterWidget from "./FilterWidget";
 import QueryableChoiceFilter from "./QueryableChoiceFilter";
 import { getQueryables } from "../../services/StacService";
 import { isQueryableFilterSet, isTemporalFilterField } from "../../utils/FilterBuilder";
-import { buildNaplThumbnailAvailableFilter, NAPL_THUMBNAIL_FILTER_FIELD, hasNaplOrderKeyQueryable } from "../../utils/QueryableFilterUtils";
+import { buildNaplGeometryValidityFilter, buildNaplThumbnailAvailableFilter, NAPL_GEOMETRY_VALID_FILTER_FIELD, NAPL_THUMBNAIL_FILTER_FIELD, hasNaplOrderKeyQueryable } from "../../utils/QueryableFilterUtils";
 import type { ValueStore } from "../../utils/ValueStore";
 
 function FilterSetIndicator({ active, label, inline, children }: { active: boolean; label: string; inline: boolean; children: ReactNode }) {
@@ -285,6 +285,24 @@ const FilterPanel: React.FC<FilterPanelProps> = ({
                                 )}
                                 <AccordionDetails sx={inline ? { p: 0 } : undefined}>
                                     <Box key={collectionName} sx={{ mb: 1 }}>
+                                    {collectionName === 'NAPL' && prioritizeNaplQueryables && (
+                                        <FilterSetIndicator
+                                            active={Boolean(buildNaplGeometryValidityFilter(filters[collectionName] ?? []))}
+                                            label={`${t('filterSet')}: ${t('geometryValid')}`}
+                                            inline={inline}
+                                        >
+                                            <QueryableChoiceFilter
+                                                inline={inline}
+                                                collectionName={collectionName}
+                                                filterData={valuesMap.get(collectionName)?.get(NAPL_GEOMETRY_VALID_FILTER_FIELD)?.[0] ?? {
+                                                    id: 'geometry_valid-0',
+                                                    fieldKey: NAPL_GEOMETRY_VALID_FILTER_FIELD,
+                                                }}
+                                                queryable={{ type: 'boolean', title: t('geometryValid') }}
+                                                updateFilterHandler={updateFilters}
+                                            />
+                                        </FilterSetIndicator>
+                                    )}
                                     {(() => {
                                         const isNapl = collectionName === 'NAPL';
                                         const queryableEntries = Object.entries(queryables).filter(([qName, queryable]) =>

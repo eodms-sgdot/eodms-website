@@ -96,6 +96,23 @@ test('collection picker summarizes selections and exposes their full names', () 
   assert.doesNotMatch(frenchMarkup, /napl-pna\.html/);
 });
 
+test('collection picker hides NAPL and RADARSAT-1 FRED without hiding other products', () => {
+  const collections = [
+    { id: 'NAPL', title: 'NAPL', links: [] },
+    { id: 'Radarsat-1-FRED', title: 'FRED', links: [] },
+    { id: 'radarsat-1-fred', title: 'FRED', links: [] },
+    { id: 'Radarsat-1-Raw', title: 'Raw', links: [] },
+    { id: 'Radarsat-1-L1-COG', title: 'Image Products', links: [] },
+    { id: 'Radarsat-1-FRED-other', title: 'Other', links: [] },
+  ];
+  const visible = [];
+  render(CollectionPicker, {
+    collections, selectedCollections: [], onToggle: () => {},
+    renderCollections: items => { visible.push(...items.map(item => item.id)); return null; },
+  });
+  assert.deepEqual(new Set(visible), new Set(['Radarsat-1-Raw', 'Radarsat-1-L1-COG', 'Radarsat-1-FRED-other']));
+});
+
 test('collections use the picker without a view switcher', () => {
   const markup = render(SearchPanel, {
     stacEndpoint: '/search', selectedCollections: [], setSelectedCollections: () => {},
